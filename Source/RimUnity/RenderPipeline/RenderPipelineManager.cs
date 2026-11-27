@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using Brutal.VulkanApi;
 using HarmonyLib;
-using RimUnity.Diagnostics;
 using RimWorldWaylith.Rendering;
 using Verse;
 using Waylith;
@@ -22,6 +21,7 @@ public static class RenderPipelineManager
     private static readonly Action<Action> s_enqueueAfterSubmit = _EnqueueAfterSubmit;
     private static EngineApplication s_application;
 
+    //根据宿主的帧提交结果处理延迟回调。
     [HarmonyPatch]
     private static class RenderFramePatch
     {
@@ -40,14 +40,9 @@ public static class RenderPipelineManager
 
         private static MethodBase TargetMethod() => Target;
 
-        private static void Prefix(out ParticleSpikeCapture.MeasureScope __state)
-            => __state = ParticleSpikeCapture.Measure("Host.RenderFrame");
-
-        //宿主返回 true 时已提交并保留该帧；失败时清空当前帧的回调。
-        private static void Finalizer(bool __result, Exception __exception, FrameRenderer ____frameRenderer,
-            ParticleSpikeCapture.MeasureScope __state)
+        //宿主返回 true 时已提交并保留该帧，失败时清空当前帧的回调。
+        private static void Finalizer(bool __result, Exception __exception, FrameRenderer ____frameRenderer)
         {
-            __state.End(__exception);
             _FinishSubmission(__result && __exception == null, ____frameRenderer);
         }
     }
