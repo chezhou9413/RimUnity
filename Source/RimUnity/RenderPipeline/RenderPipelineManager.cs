@@ -17,6 +17,7 @@ namespace RimUnity.RenderPipeline;
 public static class RenderPipelineManager
 {
     private static readonly List<FeatureRegistration> s_registrations = new();
+    private static readonly HashSet<ScriptableRendererFeature> s_retiringFeatures = new(ReferenceEqualityComparer.Instance);
     [ThreadStatic] private static List<Action> s_pendingAfterSubmit;
     private static readonly Action<Action> s_enqueueAfterSubmit = _EnqueueAfterSubmit;
     private static EngineApplication s_application;
@@ -56,6 +57,7 @@ public static class RenderPipelineManager
         internal readonly ScriptableRendererFeature Feature;
         internal readonly List<ScriptableRenderPass> Passes = new();
         internal readonly List<FeatureBridge> Bridges = new();
+        internal bool Attaching;
         internal bool Created;
         internal bool FeatureDisposed;
         internal int PendingBridgeDisposals;
@@ -184,6 +186,7 @@ public static class RenderPipelineManager
             {
                 _owner.Passes.Clear();
                 _owner.DisposeFeatureOnce();
+                s_retiringFeatures.Remove(_owner.Feature);
             }
         }
 
@@ -257,9 +260,10 @@ public static class RenderPipelineManager
 
     public static bool IsReady => s_application != null && s_application.FrameRenderer != null;
 
-    //注册自定义渲染特性；可在 HostFrame 安装前或安装后调用，重复注册返回 false。
+    //注册自定义渲染特性；可在 HostFrame 安装前或安装后调用，重复注册或仍在等待宿主释放的实例返回 false。
     public static bool RegisterFeature(ScriptableRendererFeature feature)
     {
+        if (!UnityData.IsInMainThread) throw new InvalidOperationException("渲染特性必须在游戏主线程登记或注销。");
         if (feature == null)
         {
             throw new ArgumentNullException(nameof(feature));
@@ -271,16 +275,21 @@ public static class RenderPipelineManager
                 return false;
             }
         }
+        if (s_retiringFeatures.Contains(feature))
+        {
+            return false;
+        }
 
         FeatureRegistration registration = new(feature);
         s_registrations.Add(registration);
-        _EnsureRendererAttached();
+        _AttachRegistration(registration, s_application?.FrameRenderer);
         return true;
     }
 
     //从渲染管线注销特性；默认由宿主在在途帧完成后延迟释放，避免渲染线程并发访问已销毁资源。
     public static bool UnregisterFeature(ScriptableRendererFeature feature, bool dispose = true)
     {
+        if (!UnityData.IsInMainThread) throw new InvalidOperationException("渲染特性必须在游戏主线程登记或注销。");
         if (feature == null)
         {
             return false;
@@ -300,6 +309,7 @@ public static class RenderPipelineManager
         }
 
         FeatureRegistration registration = s_registrations[matchedIndex];
+        if (registration.Attaching) return false;
         s_registrations.RemoveAt(matchedIndex);
         bool deferredDispose = _DetachRegistration(registration, dispose);
         if (dispose && !deferredDispose)
@@ -316,7 +326,7 @@ public static class RenderPipelineManager
             return;
         }
         s_application = application;
-        _EnsureRendererAttached();
+        _AttachPendingRegistrations();
     }
 
     //BeforeGraphicsShutdown 阶段宿主已等待 GPU 空闲并先释放 FrameRenderer；补齐尚未释放的 Pass 与全部 Feature.Dispose。
@@ -342,63 +352,92 @@ public static class RenderPipelineManager
             registration.DisposeFeatureOnce();
         }
         s_registrations.Clear();
+        s_retiringFeatures.Clear();
         s_application = null;
     }
 
-    private static void _EnsureRendererAttached()
+    //安装时逐个挂载预注册扩展；单个扩展失败只移除自身并记错，不阻塞其他正常扩展。
+    private static void _AttachPendingRegistrations()
     {
         FrameRenderer renderer = s_application?.FrameRenderer;
         if (renderer == null)
         {
             return;
         }
-        for (int index = 0; index < s_registrations.Count; index++)
+        FeatureRegistration[] pending = s_registrations.ToArray();
+        for (int index = 0; index < pending.Length; index++)
         {
-            _AttachRegistration(s_registrations[index], renderer);
+            FeatureRegistration registration = pending[index];
+            if (!s_registrations.Contains(registration))
+            {
+                continue;
+            }
+            try
+            {
+                _AttachRegistration(registration, renderer);
+            }
+            catch (Exception exception)
+            {
+                Log.Error($"[RimUnity.RenderPipeline] 挂载预注册 Feature 失败，已移除 {registration.Feature.GetType().FullName}：{exception}");
+            }
         }
     }
 
     private static void _AttachRegistration(FeatureRegistration registration, FrameRenderer renderer)
     {
-        if (renderer == null || registration.Bridges.Count > 0)
+        if (renderer == null || registration.Created || registration.Attaching)
         {
             return;
         }
 
-        if (!registration.Created)
+        registration.Attaching = true;
+        try
         {
             registration.Feature.Create();
-            registration.Passes.Clear();
             registration.Feature.AddRenderPasses(registration.Passes);
+            Dictionary<RenderPassEvent, List<ScriptableRenderPass>> groupedPasses = new();
+            for (int index = 0; index < registration.Passes.Count; index++)
+            {
+                ScriptableRenderPass pass = registration.Passes[index];
+                if (pass == null)
+                {
+                    continue;
+                }
+                if (!Enum.IsDefined(typeof(RenderPassEvent), pass.renderPassEvent))
+                {
+                    throw new NotSupportedException($"[RimUnity.RenderPipeline] 不支持的渲染阶段：{pass.renderPassEvent}");
+                }
+                if (!groupedPasses.TryGetValue(pass.renderPassEvent, out List<ScriptableRenderPass> bucket))
+                {
+                    bucket = new List<ScriptableRenderPass>();
+                    groupedPasses.Add(pass.renderPassEvent, bucket);
+                }
+                bucket.Add(pass);
+            }
+
+            foreach (KeyValuePair<RenderPassEvent, List<ScriptableRenderPass>> entry in groupedPasses)
+            {
+                FeatureBridge bridge = new(registration, entry.Key, entry.Value);
+                int insertIndex = _FindInsertIndex(renderer, entry.Key);
+                renderer.InsertFeature(insertIndex, bridge);
+                registration.Bridges.Add(bridge);
+            }
             registration.Created = true;
         }
-
-        Dictionary<RenderPassEvent, List<ScriptableRenderPass>> groupedPasses = new();
-        for (int index = 0; index < registration.Passes.Count; index++)
+        catch
         {
-            ScriptableRenderPass pass = registration.Passes[index];
-            if (pass == null)
+            for (int index = 0; index < registration.Bridges.Count; index++)
             {
-                continue;
+                renderer.RemoveFeature(registration.Bridges[index], dispose: false);
             }
-            if (!Enum.IsDefined(typeof(RenderPassEvent), pass.renderPassEvent))
-            {
-                throw new NotSupportedException($"[RimUnity.RenderPipeline] 不支持的渲染阶段：{pass.renderPassEvent}");
-            }
-            if (!groupedPasses.TryGetValue(pass.renderPassEvent, out List<ScriptableRenderPass> bucket))
-            {
-                bucket = new List<ScriptableRenderPass>();
-                groupedPasses.Add(pass.renderPassEvent, bucket);
-            }
-            bucket.Add(pass);
+            registration.Bridges.Clear();
+            _DisposeRegistration(registration);
+            s_registrations.Remove(registration);
+            throw;
         }
-
-        foreach (KeyValuePair<RenderPassEvent, List<ScriptableRenderPass>> entry in groupedPasses)
+        finally
         {
-            FeatureBridge bridge = new(registration, entry.Key, entry.Value);
-            int insertIndex = _FindInsertIndex(renderer, entry.Key);
-            renderer.InsertFeature(insertIndex, bridge);
-            registration.Bridges.Add(bridge);
+            registration.Attaching = false;
         }
     }
 
@@ -426,6 +465,10 @@ public static class RenderPipelineManager
                 {
                     registration.PendingBridgeDisposals--;
                 }
+            }
+            if (dispose && deferredCount > 0)
+            {
+                s_retiringFeatures.Add(registration.Feature);
             }
         }
         registration.Bridges.Clear();
