@@ -10,7 +10,7 @@
     <EmbeddedResource Include="$(PayloadPath)" LogicalName="RimUnity.Payload.zip" />
   </ItemGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="RimUnityCoordinatorRevision" Value="1" />
+    <AssemblyMetadata Include="RimUnityCoordinatorRevision" Value="2" />
     <AssemblyMetadata Include="RimUnityBuiltAtUtc" Value="$(RimUnityBuiltAtUtc)" />
   </ItemGroup>
   <Target Name="RequirePayload" BeforeTargets="PrepareForBuild">

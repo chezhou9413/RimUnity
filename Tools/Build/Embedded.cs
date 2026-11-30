@@ -45,7 +45,7 @@ internal static class Embedded
                 input.CopyTo(target);
             }
             using var writer = new StreamWriter(Entry(zip, "runtime.json").Open(), new UTF8Encoding(false));
-            writer.Write(JsonSerializer.Serialize(new { version = Program.Version(), protocol = 1, builtAtUtc = timestamp, coordinatorRevision = 1 }));
+            writer.Write(JsonSerializer.Serialize(new { version = Program.Version(), protocol = 1, builtAtUtc = timestamp, coordinatorRevision = 2 }));
         }
         var identity = new StringBuilder(Hash(payload));
         foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "Source/RimUnity.Embedded")).OrderBy(Path.GetFileName, StringComparer.Ordinal))

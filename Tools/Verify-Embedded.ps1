@@ -14,7 +14,7 @@ if ($LASTEXITCODE -ne 0) { throw '离线验证程序编译失败。' }
 & (Join-Path $PSScriptRoot 'Copy-RuntimePackage.ps1') -Destination (Join-Path $fixtures 'Standalone')
 & dotnet build (Join-Path $PSScriptRoot 'EmbeddedTests/Fixtures/Ordinary/Ordinary.csproj') -c Release --nologo "-p:RimWorldDir=$GameRoot" "-p:FixtureRoot=$fixtures" "-p:RuntimeDirectory=$repo/1.7/Assemblies"
 if ($LASTEXITCODE -ne 0) { throw '普通 DLL 兼容夹具编译失败。' }
-foreach ($scenario in @('workshop-first','workshop-last','ordinary-workshop','renamed-runtime-provider','incomplete-runtime-provider','ambiguous-runtime-provider','missing-runtime-resources','ordinary-standalone','ordinary-standalone-only','standalone-only','single','duplicates','reverse','standalone-first','standalone-middle','standalone-last','scale','failed-mod','failed-mod-standalone')) {
+foreach ($scenario in @('workshop-first','workshop-last','ordinary-workshop','renamed-runtime-provider','incomplete-runtime-provider','ambiguous-runtime-provider','missing-runtime-resources','ordinary-standalone','ordinary-standalone-only','standalone-only','single','duplicates','reverse','standalone-first','standalone-middle','standalone-last','scale','failed-mod','failed-mod-standalone','reload-embedded','reload-standalone','reload-inactive-content')) {
     & dotnet (Join-Path $PSScriptRoot 'EmbeddedTests/bin/Release/net10.0/EmbeddedTests.dll') $repo $GameRoot $HarmonyPath $fixtures $scenario
     if ($LASTEXITCODE -ne 0) { throw "离线验证失败：$scenario；夹具目录：$fixtures" }
 }
@@ -130,5 +130,5 @@ foreach ($variant in @('older','newer','conflict')) {
 $fixtureRecord = Join-Path $repo 'artifacts/verify/embedded-fixtures.txt'
 [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($fixtureRecord)) | Out-Null
 [IO.File]::WriteAllText($fixtureRecord, $fixtures, [Text.UTF8Encoding]::new($false))
-Write-Output "离线加载验证通过。夹具与缓存：$fixtures。未验证游戏内渲染和原生挂载。"
+Write-Output "离线加载验证通过。夹具与缓存：$fixtures。已验证独立 Assets.zip 挂载与恢复；未启动游戏渲染。"
 Write-Output "RIMUNITY_FIXTURES=$fixtures"
