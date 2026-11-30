@@ -16,7 +16,9 @@ public static class StartupReport
 {
     static StartupReport()
     {
-        if (GenCommandLine.CommandLineArgPassed("RimUnityEmbeddedTest"))
+        if (GenCommandLine.CommandLineArgPassed("RimUnityEmbeddedStartupTest"))
+            LongEventHandler.ExecuteWhenFinished(Write);
+        else if (GenCommandLine.CommandLineArgPassed("RimUnityEmbeddedTest"))
             new Harmony("RimUnity.EmbeddedVerification.Menu").Patch(
                 AccessTools.Method(typeof(RimWorld.MainMenuDrawer), "MainMenuOnGUI"),
                 postfix: new HarmonyMethod(typeof(StartupReport), nameof(MenuDrawn)));

@@ -32,6 +32,8 @@ internal static class Packages
         foreach (string name in toolNames) Require(Path.Combine(tool, name));
         Require(Path.Combine(embedded, "RimUnity.Embedded.dll"));
         Require(Path.Combine(embedded, "RimUnity.Embedded.targets"));
+        Require(Path.Combine(embedded, "Publish-Embedded.ps1"));
+        Require(Path.Combine(embedded, "RimUnityRuntime/runtime.json"));
         Manual.Sync(check: true);
         string[] names = [$"RimUnity-{version}.zip", $"RimUnity.Embedded-{version}.zip", $"com.chezhou.rimunity-{version}.tgz"];
         foreach (string name in names)
@@ -43,7 +45,9 @@ internal static class Packages
         foreach (string folder in new[] { "1.6/Languages", "1.7/Defs", "1.7/Shaders", "1.7/Languages", "Docs/zh-CN", "Docs/en", "Docs/Images", "ThirdParty" })
             CopyFolder(Path.Combine(root, folder), Path.Combine(mod, folder), file => Path.GetFileName(file) != "PreviewOpaque.frag.glsl");
         foreach (string name in Program.RuntimeFiles) Copy(Path.Combine(runtime, name), Path.Combine(mod, "1.7/Assemblies", name));
-        foreach (string name in new[] { "RimUnity.Embedded.dll", "RimUnity.Embedded.targets" }) Copy(Path.Combine(embedded, name), Path.Combine(container, name));
+        foreach (string name in new[] { "RimUnity.Embedded.dll", "RimUnity.Embedded.targets", "Publish-Embedded.ps1" })
+            Copy(Path.Combine(embedded, name), Path.Combine(container, name));
+        CopyFolder(Path.Combine(embedded, "RimUnityRuntime"), Path.Combine(container, "RimUnityRuntime"));
         CopyFolder(Path.Combine(embedded, "References"), Path.Combine(container, "References"));
         Copy(Path.Combine(root, "Docs/zh-CN/EmbeddedRuntime.md"), Path.Combine(container, "README.zh-CN.md"));
         Copy(Path.Combine(root, "Docs/en/EmbeddedRuntime.md"), Path.Combine(container, "README.en.md"));

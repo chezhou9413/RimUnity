@@ -22,7 +22,8 @@ foreach ($name in $toolFiles) {
 }
 # Check the embedded inputs before creating any archive or staging output.
 $embeddedSource = Join-Path $repo 'artifacts/Embedded'
-$embeddedFiles = @('RimUnity.Embedded.dll', 'RimUnity.Embedded.targets', 'References/RimUnity.Core.dll', 'References/RimUnity.dll', 'References/RimUnity.Spine.dll')
+$embeddedFiles = @('RimUnity.Embedded.dll', 'RimUnity.Embedded.targets', 'Publish-Embedded.ps1', 'RimUnityRuntime/runtime.json',
+    'References/RimUnity.Core.dll', 'References/RimUnity.dll', 'References/RimUnity.Spine.dll')
 foreach ($name in $embeddedFiles) {
     if (!(Test-Path -LiteralPath (Join-Path $embeddedSource $name) -PathType Leaf)) { throw "缺少内置接入包产物：$name；请运行 Tools/Build.ps1。" }
 }
@@ -45,7 +46,7 @@ $tgz = Join-Path $Output "com.chezhou.rimunity-$version.tgz"
 if ($LASTEXITCODE -ne 0) { throw 'UPM 包压缩失败。' }
 $embedded = Join-Path $stage 'RimUnity.Embedded'
 [IO.Directory]::CreateDirectory($embedded) | Out-Null
-foreach ($name in @('RimUnity.Embedded.dll','RimUnity.Embedded.targets','References')) {
+foreach ($name in @('RimUnity.Embedded.dll','RimUnity.Embedded.targets','Publish-Embedded.ps1','RimUnityRuntime','References')) {
     Copy-Item -LiteralPath (Join-Path $embeddedSource $name) -Destination $embedded -Recurse
 }
 Copy-Item -LiteralPath (Join-Path $repo 'Docs/zh-CN/EmbeddedRuntime.md') -Destination (Join-Path $embedded 'README.zh-CN.md')

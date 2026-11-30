@@ -5,6 +5,7 @@
     <RimUnityEmbeddedDirectory>$(MSBuildThisFileDirectory)</RimUnityEmbeddedDirectory>
     <RimUnityMinimumVersion Condition="'$(RimUnityMinimumVersion)' == ''">0.1.9</RimUnityMinimumVersion>
     <RimUnityAssembliesDirectory>$(RimUnityModDirectory)/1.7/Assemblies</RimUnityAssembliesDirectory>
+    <RimUnityRuntimeDirectory>$(RimUnityModDirectory)/1.7/RimUnityRuntime</RimUnityRuntimeDirectory>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="RimUnity.Core" HintPath="$(RimUnityEmbeddedDirectory)References/RimUnity.Core.dll" Private="false" />
@@ -22,6 +23,14 @@
     <Error Condition="Exists('$(RimUnityAssembliesDirectory)/$(TargetFileName)')" Text="发现旧版内容 DLL，请先从模组 Assemblies 移走，防止提前扫描。" />
     <Error Condition="Exists('$(RimUnityAssembliesDirectory)/RimUnity.dll') Or Exists('$(RimUnityAssembliesDirectory)/RimUnity.Core.dll') Or Exists('$(RimUnityAssembliesDirectory)/RimUnity.Spine.dll')" Text="内容模组不得携带散装 RimUnity References。" />
     <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(RimUnityAssembliesDirectory)/$(TargetName).rimunity" />
+    <ItemGroup Condition="'$(RimUnityIncludeEmbeddedRuntime)' != 'false' And Exists('$(RimUnityEmbeddedDirectory)RimUnityRuntime/runtime.json')">
+      <RimUnityRuntimeFile Include="$(RimUnityEmbeddedDirectory)RimUnityRuntime/**/*" />
+      <RimUnityRuntimeDestination Include="@(RimUnityRuntimeFile->'$(RimUnityRuntimeDirectory)/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <RimUnityStaleRuntimeFile Include="$(RimUnityRuntimeDirectory)/**/*" Exclude="@(RimUnityRuntimeDestination)" />
+    </ItemGroup>
+    <Error Condition="'$(RimUnityIncludeEmbeddedRuntime)' != 'false' And '@(RimUnityRuntimeFile)' == ''" Text="缺少随引导器分发的 RimUnityRuntime 目录。" />
+    <Copy SourceFiles="@(RimUnityRuntimeFile)" DestinationFiles="@(RimUnityRuntimeDestination)" SkipUnchangedFiles="true" />
+    <Delete Files="@(RimUnityStaleRuntimeFile)" />
     <Copy SourceFiles="$(RimUnityEmbeddedDirectory)RimUnity.Embedded.dll" DestinationFolder="$(RimUnityAssembliesDirectory)" SkipUnchangedFiles="true" Condition="'$(RimUnityIncludeEmbeddedRuntime)' != 'false'" />
     <WriteLinesToFile File="$(RimUnityAssembliesDirectory)/$(TargetName).rimunity.json" Lines="{ &quot;protocol&quot;: 1, &quot;minimumVersion&quot;: &quot;$(RimUnityMinimumVersion)&quot; }" Overwrite="true" Encoding="UTF-8" />
   </Target>

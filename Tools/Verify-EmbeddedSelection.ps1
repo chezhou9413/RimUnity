@@ -10,7 +10,8 @@ try {
     $reader = [IO.StreamReader]::new($zip.GetEntry('runtime.json').Open())
     try { $baseManifest = $reader.ReadToEnd() | ConvertFrom-Json -AsHashtable } finally { $reader.Dispose() }
 } finally { $zip.Dispose() }
-$baseHash = (Get-FileHash -LiteralPath $baseZip -Algorithm SHA256).Hash
+$baseHash = (Get-FileHash -LiteralPath (Join-Path $repo 'artifacts/Embedded/RimUnityRuntime/runtime.json') -Algorithm SHA256).Hash
+$baselineAssembly = [Reflection.AssemblyName]::GetAssemblyName($baseline).Name
 
 function New-Variant([string]$Name, [hashtable]$Changes = @{}, [string]$RemoveEntry = '', [string]$CoordinatorTime = '') {
     $directory = Join-Path $run $Name
@@ -108,13 +109,25 @@ try {
 
     Copy-Item -LiteralPath $baseline -Destination $a -Force
     Copy-Item -LiteralPath $variants['coordinator-late'].Path -Destination $b -Force
-    Check 'coordinator-election' @{provider='test.a';coordinator=$variants['coordinator-late'].Assembly}
-    Check 'coordinator-election-reverse' @{provider='test.a';coordinator=$variants['coordinator-late'].Assembly} 'reverse'
+    Check 'coordinator-election' @{provider='test.a';coordinator=$baselineAssembly}
+    Check 'coordinator-election-reverse' @{provider='test.a';coordinator=$baselineAssembly} 'reverse'
 
     Copy-Item -LiteralPath $variants['future'].Path -Destination $b -Force
     Check 'standalone-still-wins' @{provider='chezhou.rimunity'} 'standalone-first'
     Copy-Item -LiteralPath $baseline -Destination $b -Force
     Check 'commit-failure-no-fallback' @{error='fallback is disabled';initializations=1} 'commit-failure'
+    $damagedFile = Join-Path $FixtureRoot 'A/1.7/RimUnityRuntime/Assemblies/RimUnity.dll'
+    $intactFile = Join-Path $repo 'artifacts/Embedded/RimUnityRuntime/Assemblies/RimUnity.dll'
+    try {
+        [IO.File]::AppendAllText($damagedFile, 'corrupt')
+        Check 'directory-digest-fallback' @{provider='test.b';warning='Runtime file digest mismatch'} 'directory-fallback'
+        $intactManifest = Join-Path $repo 'artifacts/Embedded/RimUnityRuntime/runtime.json'
+        $damagedManifest = Join-Path $FixtureRoot 'A/1.7/RimUnityRuntime/runtime.json'
+        try {
+            [IO.File]::AppendAllText($damagedManifest, ' ')
+            Check 'directory-manifest-fallback' @{provider='test.b';warning='Runtime manifest digest mismatch'} 'directory-fallback'
+        } finally { Copy-Item -LiteralPath $intactManifest -Destination $damagedManifest -Force }
+    } finally { Copy-Item -LiteralPath $intactFile -Destination $damagedFile -Force }
     Copy-Item -LiteralPath $variants['missing-file'].Path -Destination $a -Force
     Copy-Item -LiteralPath $variants['missing-manifest'].Path -Destination $b -Force
     Check 'all-candidates-invalid' @{error='No compatible embedded runtime'}
