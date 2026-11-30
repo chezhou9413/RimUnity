@@ -47,7 +47,7 @@ try {
     $entry = $zip.CreateEntry('runtime.json')
     $entry.LastWriteTime = [DateTimeOffset]::new(1980,1,1,0,0,0,[TimeSpan]::Zero)
     $writer = [IO.StreamWriter]::new($entry.Open(), [Text.UTF8Encoding]::new($false))
-    try { $writer.Write(([ordered]@{version=$version;protocol=1;builtAtUtc=$builtTime;coordinatorRevision=1} | ConvertTo-Json -Compress)) } finally { $writer.Dispose() }
+    try { $writer.Write(([ordered]@{version=$version;protocol=1;builtAtUtc=$builtTime;coordinatorRevision=2} | ConvertTo-Json -Compress)) } finally { $writer.Dispose() }
 } finally { $zip.Dispose(); $stream.Dispose() }
 #容器身份包含载荷和引导代码，允许不同版本并存；运行时 DLL 的身份不变。
 $identity = (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash

@@ -25,6 +25,8 @@ namespace RimUnity.Editor
         //只处理 GUID 属于当前 Unity 工程的资源，多工程可依次刷新同一清单。
         public static void Refresh(string dataDirectory)
         {
+            if (ExportStorage.IsArchiveRoot(dataDirectory))
+                throw new InvalidOperationException("目标模组当前使用 catalog.zip 单文件打包格式，请改用 RimUnity 构建窗口执行增量更新：" + dataDirectory);
             string catalog = Path.Combine(dataDirectory, "catalog.json");
             using var commit = new FileStream(Path.Combine(dataDirectory, ".export.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             var manifest = JsonConvert.DeserializeObject<Manifest>(File.ReadAllText(catalog));

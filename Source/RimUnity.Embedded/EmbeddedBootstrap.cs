@@ -12,6 +12,8 @@ public sealed class EmbeddedBootstrap : Mod
     private const string Finished = "RimUnity.Embedded.Finished";
     private const string Coordinator = "Chezhou.RimUnity.Embedded.TimestampCoordinator.";
 
+    private static LoadedContent loadedContent;
+
     public EmbeddedBootstrap(ModContentPack content) : base(content)
     {
         var assembly = typeof(EmbeddedBootstrap).Assembly;
@@ -32,7 +34,12 @@ public sealed class EmbeddedBootstrap : Mod
 
     private static void Prepare()
     {
-        if (AppDomain.CurrentDomain.GetData(Finished) != null) return;
+        if (AppDomain.CurrentDomain.GetData(Finished) != null)
+        {
+            //只有首次选中的协调者持有已加载内容；其他容器和初始化期间的重入均不处理。
+            loadedContent?.Reattach();
+            return;
+        }
         var elected = LoadedModManager.RunningModsListForReading.SelectMany(m => m.assemblies.loadedAssemblies)
             .Distinct().Where(a => a.GetName().Name.StartsWith("RimUnity.Embedded.", StringComparison.Ordinal) &&
                 BuildMetadata.Revision(a) > 0)
@@ -44,7 +51,7 @@ public sealed class EmbeddedBootstrap : Mod
         try
         {
             Log.Message($"[RimUnity] Embedded coordinator: {elected.GetName().Name}; revision: {BuildMetadata.Revision(elected)}; builtAtUtc: {BuildMetadata.Time(elected):O}");
-            RuntimeSelection.Initialize();
+            loadedContent = RuntimeSelection.Initialize();
         }
         catch (Exception error)
         {

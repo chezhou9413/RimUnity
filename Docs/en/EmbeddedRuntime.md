@@ -73,4 +73,6 @@ When reporting a loading issue, include the game log and the version, source and
 
 Pass `-BuiltAtUtc '2026-11-04T08:30:00Z'` to `Tools/Build-Embedded.ps1` for a reproducible timestamp; otherwise it captures current UTC once. ZIP entry times and ordering remain fixed. Copy and package the resulting artifact unchanged. Build time orders equal-version candidates; it does not replace API compatibility versions.
 
-New payload manifests declare `coordinatorRevision=1`. A content mod with a mandatory dependency providing this updated bootstrap may set `RimUnityIncludeEmbeddedRuntime=false` to publish only its `.rimunity` and manifest. Preserve minimum-version declarations and never reference deferred types from an eagerly scanned DLL.
+On a language change, the elected bootstrap restores the loaded assemblies and embedded resource folder to matching active mod folders and rebinds existing deferred Mod instances. It does not repeat selection or construction.
+
+New payload manifests declare `coordinatorRevision=2`. A content mod with a mandatory dependency providing this updated bootstrap may set `RimUnityIncludeEmbeddedRuntime=false` to publish only its `.rimunity` and manifest. Preserve minimum-version declarations and never reference deferred types from an eagerly scanned DLL.

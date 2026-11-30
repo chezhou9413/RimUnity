@@ -13,7 +13,7 @@ internal static class RuntimeSelection
 {
     private static readonly string[] Names = { "RimUnity.Core", "RimUnity", "RimUnity.Spine" };
 
-    internal static void Initialize()
+    internal static LoadedContent Initialize()
     {
         var mods = LoadedModManager.RunningModsListForReading;
         //内容参与者不必携带运行时；仅扫描启用模组的有效加载目录。
@@ -29,11 +29,13 @@ internal static class RuntimeSelection
             foreach (string file in Directory.GetFiles(directory, "RimUnity.Embedded.dll", SearchOption.AllDirectories))
                 if (paths.Add(Path.GetFullPath(file))) copies.Add((Path.GetFullPath(file), mod));
         }
+        var loadedContent = new LoadedContent();
+        Assembly[] embeddedAssemblies = null;
+        string containerPath = null;
         Assembly runtime;
         ModContentPack runtimeOwner;
         string root, provider, hash = "";
         bool standalone;
-        bool deferred;
         //以原版登记的真实程序集归属识别运行时，不依赖管理器可改写的包 ID、名称或工坊链接。
         var runtimeOwners = mods.Where(m => m.assemblies.loadedAssemblies.Any(a => a.GetName().Name == "RimUnity")).ToArray();
         if (runtimeOwners.Length > 1)
@@ -52,7 +54,6 @@ internal static class RuntimeSelection
             root = FindRuntimeResources(standaloneMod, runtime);
             provider = standaloneMod.Name;
             standalone = true;
-            deferred = false;
         }
         else
         {
@@ -98,22 +99,13 @@ internal static class RuntimeSelection
             hash = selected.Payload.Hash;
             provider = selected.Owner.Name;
             standalone = false;
-            deferred = true;
             try
             {
-                foreach (string name in Names)
-                    selected.Owner.assemblies.loadedAssemblies.Add(Assembly.LoadFrom(Path.Combine(root, "Assemblies", name + ".dll")));
-                runtime = selected.Owner.assemblies.loadedAssemblies.Single(a => a.GetName().Name == "RimUnity");
-                selected.Owner.foldersToLoadDescendingOrder.Add(root);
-                string assetPackPath = Path.Combine(root, "Assets.zip");
-                if (File.Exists(assetPackPath))
-                {
-                    var pack = Waylith.Assets.AssetPack.TryOpen(assetPackPath)
-                        ?? throw new InvalidDataException("Cannot open runtime asset pack: " + assetPackPath);
-                    try { Waylith.Assets.ContentPack.Mount(root, pack, Waylith.Assets.AssetPackManifest.ReadStamps(assetPackPath)); }
-                    catch { pack.Dispose(); throw; }
-                }
-                ShaderDefRegistry.RegisterShaderDirectories();
+                containerPath = selected.Payload.Path;
+                embeddedAssemblies = Names.Select(name => Assembly.LoadFrom(Path.Combine(root, "Assemblies", name + ".dll"))).ToArray();
+                runtimeOwner.assemblies.loadedAssemblies.AddRange(embeddedAssemblies);
+                runtime = embeddedAssemblies.Single(a => a.GetName().Name == "RimUnity");
+                LoadedContent.AttachResources(runtimeOwner, root);
                 VerifyLoadedRuntime(selected.Owner.assemblies.loadedAssemblies);
             }
             catch (Exception error)
@@ -123,25 +115,31 @@ internal static class RuntimeSelection
         {
             runtime.GetType("RimUnity.RuntimeInfo", true).GetMethod("Configure").Invoke(null,
                 new object[] { root, standalone, provider, copies.Count, hash });
-            if (deferred)
+            if (!standalone)
             {
                 GenTypes.ClearCache();
                 DeferredModInitialization.Initialize(runtime, runtimeOwner);
             }
             if (!LoadedModManager.ModHandles.Any(m => m.GetType().Assembly == runtime && m.GetType().FullName == "RimUnity.RimUnityMod"))
                 throw new InvalidOperationException("运行时初始化失败，停止加载内容脚本。/ Runtime initialization failed; content scripts were not loaded.");
+            //独立版的 DLL 仍由宿主扫描；这里只刷新已存在的 RimUnityMod 的内容包引用。
+            loadedContent.Remember(runtimeOwner, containerPath ?? runtime.Location, embeddedAssemblies ?? new[] { runtime },
+                standalone ? null : root, hostLoaded: standalone);
             if (content.Files.Count != 0)
             {
                 var loaded = content.Load();
                 GenTypes.ClearCache();
                 foreach (var entry in loaded)
+                {
                     DeferredModInitialization.Initialize(entry.Assembly, entry.Owner);
+                    loadedContent.Remember(entry.Owner, entry.Assembly.Location, new[] { entry.Assembly });
+                }
             }
             Log.Message($"[RimUnity] {(standalone ? "Standalone" : "Embedded")} provider: {provider}; version: {runtime.GetCustomAttribute<AssemblyFileVersionAttribute>().Version}; candidates: {copies.Count}; payload: {hash}");
         }
         catch (Exception error)
         { throw new InvalidOperationException("Runtime/content initialization failed after runtime selection; fallback is disabled. Provider: " + provider, error); }
-
+        return loadedContent;
     }
 
     private static bool CandidateError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or
