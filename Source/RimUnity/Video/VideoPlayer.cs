@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Waylith.VideoDecode;
 
 namespace RimUnity.Video;
@@ -12,10 +13,11 @@ public sealed class VideoPlayer : MonoBehaviour
     private string videoUrl;
     private VideoSource videoSource;
     private bool sourceDirty = true;
+    private bool sourceFailed;
     private float speed = 1;
-    public VideoClip clip { get => videoClip; set { videoClip = value; videoSource = VideoSource.VideoClip; sourceDirty = true; } }
-    public string url { get => videoUrl; set { videoUrl = value; videoSource = VideoSource.Url; sourceDirty = true; } }
-    public VideoSource source { get => videoSource; set { videoSource = value; sourceDirty = true; } }
+    public VideoClip clip { get => videoClip; set { videoClip = value; videoSource = VideoSource.VideoClip; sourceDirty = true; sourceFailed = false; } }
+    public string url { get => videoUrl; set { videoUrl = value; videoSource = VideoSource.Url; sourceDirty = true; sourceFailed = false; } }
+    public VideoSource source { get => videoSource; set { videoSource = value; sourceDirty = true; sourceFailed = false; } }
     public VideoRenderMode renderMode { get; set; } = VideoRenderMode.RenderTexture;
     public VideoAspectRatio aspectRatio { get; set; } = VideoAspectRatio.FitHorizontally;
     public VideoAudioOutputMode audioOutputMode { get; set; } = VideoAudioOutputMode.Direct;
@@ -29,7 +31,7 @@ public sealed class VideoPlayer : MonoBehaviour
     public float directAudioVolume { get; set; } = 1;
     public bool directAudioMute { get; set; }
     public AudioSource targetAudioSource { get; set; }
-    public bool isPrepared => !sourceDirty && player?.IsPrepared == true;
+    public bool isPrepared => !sourceDirty && !sourceFailed && player?.IsPrepared == true;
     public bool isPlaying => player?.IsPlaying == true;
     public bool isPaused => player?.IsPaused == true;
     public Texture texture => renderMode == VideoRenderMode.RenderTexture && targetTexture ? targetTexture : ownTexture;
@@ -50,7 +52,7 @@ public sealed class VideoPlayer : MonoBehaviour
     public event FrameReadyEventHandler frameReady;
 
     //模板和未使用组件不分配解码器、线程或视频纹理。
-    private void EnsurePlayer()
+    private void EnsurePlayer(bool retryFailed = false)
     {
         Runtime.NativeRuntime.AssertThread();
         if (player == null)
@@ -65,20 +67,55 @@ public sealed class VideoPlayer : MonoBehaviour
             };
             player.FrameReady += index => { if (sendFrameReadyEvents) frameReady?.Invoke(this, index); };
         }
-        if (sourceDirty)
+        if (sourceDirty || retryFailed && sourceFailed)
         {
-            string path = source == VideoSource.VideoClip ? videoClip?.FilePath : videoUrl;
-            if (string.IsNullOrWhiteSpace(path)) throw new InvalidOperationException("视频尚未指定文件：" + name);
-            if (path.StartsWith("file://", StringComparison.OrdinalIgnoreCase)) path = new Uri(path).LocalPath;
-            player.Media = new VideoMedia { Path = path, Label = name };
-            sourceDirty = false;
+            sourceFailed = false;
+            if (source == VideoSource.VideoClip && videoClip != null && videoClip.DataLoader != null)
+            {
+                //1.7.5014 rev1195 的 Waylith.VideoDecode.VideoMedia 支持通过 Data 内存流播放，供 catalog.zip 归档条目使用。
+                sourceDirty = false;
+                string label = !string.IsNullOrWhiteSpace(videoClip.FilePath) ? videoClip.FilePath : videoClip.name;
+                string displayLabel = string.IsNullOrWhiteSpace(label) ? name : label;
+                byte[] data;
+                try
+                {
+                    data = videoClip.DataLoader();
+                }
+                catch (Exception error)
+                {
+                    ClearFailedMedia();
+                    throw new InvalidDataException($"读取视频数据失败（{displayLabel}）：{error.Message}", error);
+                }
+                if (data == null || data.Length == 0)
+                {
+                    ClearFailedMedia();
+                    throw new InvalidDataException("视频数据为空：" + displayLabel);
+                }
+                player.Media = new VideoMedia { Data = data, Label = string.IsNullOrWhiteSpace(videoClip.name) ? name : videoClip.name };
+            }
+            else
+            {
+                string path = videoUrl;
+                if (source == VideoSource.VideoClip) path = videoClip != null ? videoClip.FilePath : null;
+                if (string.IsNullOrWhiteSpace(path)) throw new InvalidOperationException("视频尚未指定文件：" + name);
+                if (path.StartsWith("file://", StringComparison.OrdinalIgnoreCase)) path = new Uri(path).LocalPath;
+                player.Media = new VideoMedia { Path = path, Label = name };
+                sourceDirty = false;
+            }
         }
         ApplySettings();
     }
 
+    private void ClearFailedMedia()
+    {
+        sourceFailed = true;
+        player.Stop();
+        player.Media = default;
+    }
+
     //播放与准备由主线程发起，推进使用宿主实时时钟。
-    public void Prepare() { EnsurePlayer(); player.Prepare(); }
-    public void Play() { EnsurePlayer(); player.Play(UnityEngine.Time.realtimeSinceStartupAsDouble); }
+    public void Prepare() { EnsurePlayer(retryFailed: true); player.Prepare(); }
+    public void Play() { EnsurePlayer(retryFailed: true); player.Play(UnityEngine.Time.realtimeSinceStartupAsDouble); }
     public void Pause() => player?.Pause();
     public void Stop() => player?.Stop();
     //页面再次启用时也恢复自动播放，隐藏时 Stop 已经释放了上一次解码会话。
@@ -88,7 +125,7 @@ public sealed class VideoPlayer : MonoBehaviour
     }
     private void Update()
     {
-        if (player == null) return;
+        if (player == null || sourceFailed && !sourceDirty) return;
         if (sourceDirty) { bool resume = player.IsPlaying; EnsurePlayer(); if (resume) Play(); }
         ApplySettings();
         player.Update(UnityEngine.Time.realtimeSinceStartupAsDouble);
