@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 namespace RimUnity;
 
@@ -86,17 +87,29 @@ public sealed partial class ParticleSystem
         foreach (var entry in trailStates)
         {
             var points = entry.Value.points;
-            int alive = 0;
-            for (int i = 0; i < points.Count; i++)
-            {
-
+            var samples = CollectionsMarshal.AsSpan(points);
 #if RIMUNITY_PARTICLE_ANALYSIS
-        Diagnostics.LabParticleDetail.Work(Diagnostics.ParticleDetailWork.TrailPointVisits, 1);
+            Diagnostics.LabParticleDetail.Work(Diagnostics.ParticleDetailWork.TrailPointVisits, samples.Length);
 #endif
-                var p = points[i]; p.remaining -= dt;
-                if (p.remaining > 0) points[alive++] = p;
+            // The live prefix only needs its remaining lifetime updated.
+            int alive = 0;
+            for (; alive < samples.Length; alive++)
+            {
+                ref var point = ref samples[alive];
+                point.remaining -= dt;
+                if (!(point.remaining > 0)) break;
             }
-            if (alive < points.Count) points.RemoveRange(alive, points.Count - alive);
+            if (alive != samples.Length)
+            {
+                // Skip the already-aged expired point and compact surviving samples in order.
+                for (int i = alive + 1; i < samples.Length; i++)
+                {
+                    ref var point = ref samples[i];
+                    point.remaining -= dt;
+                    if (point.remaining > 0) samples[alive++] = point;
+                }
+                points.RemoveRange(alive, samples.Length - alive);
+            }
             if (points.Count == 0 && entry.Value.dead) expiredTrails.Add(entry.Key);
         }
         foreach (ulong key in expiredTrails) { ReturnTrail(trailStates[key]); trailStates.Remove(key); }
