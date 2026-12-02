@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Simd = System.Numerics.Vector;
+using SimdVector3 = System.Numerics.Vector3;
 
 namespace RimUnity;
 
@@ -104,9 +106,7 @@ public sealed partial class Mesh
         {
             if (packed != null)
             {
-                var source = CollectionsMarshal.AsSpan(packed);
-                min = max = source[0].Position;
-                foreach (ref readonly var vertex in source) { min = Vector3.Min(min, vertex.Position); max = Vector3.Max(max, vertex.Position); }
+                (min, max) = PackedParticleBounds(CollectionsMarshal.AsSpan(packed));
             }
             else if (!boundsCalculated)
             {
@@ -121,6 +121,32 @@ public sealed partial class Mesh
             min = emptyRange ? min : Vector3.Min(range.min, min); max = emptyRange ? max : Vector3.Max(range.max, max);
             range.SetMinMax(min, max); particleSubmeshBounds[submesh] = range; particleBoundsValid = true;
         }
+    }
+
+    private static (Vector3 Min, Vector3 Max) PackedParticleBounds(ReadOnlySpan<ParticleVertex> vertices)
+    {
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var min = Vector3.ToNumerics(vertices[0].Position);
+            var max = min;
+            for (int i = 1; i < vertices.Length; i++)
+            {
+                var position = Vector3.ToNumerics(vertices[i].Position);
+                min = SimdVector3.Min(min, position);
+                max = SimdVector3.Max(max, position);
+            }
+            if (!float.IsNaN(min.X) && !float.IsNaN(min.Y) && !float.IsNaN(min.Z))
+                return (Vector3.FromNumerics(min), Vector3.FromNumerics(max));
+        }
+
+        // Keep scalar reduction without SIMD, and preserve operand order for NaN payloads.
+        Vector3 scalarMin = vertices[0].Position, scalarMax = scalarMin;
+        foreach (ref readonly var vertex in vertices)
+        {
+            scalarMin = Vector3.Min(scalarMin, vertex.Position);
+            scalarMax = Vector3.Max(scalarMax, vertex.Position);
+        }
+        return (scalarMin, scalarMax);
     }
 
     private static void ValidateParticleIndices(ReadOnlySpan<int> indices, int count)
