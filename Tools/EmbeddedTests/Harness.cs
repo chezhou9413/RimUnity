@@ -18,7 +18,7 @@ internal static class Harness
     {
         string repo = args[0], fixtures = args[3], scenario = args[4];
         scenarioName = scenario;
-        cache = Path.Combine(fixtures, "Cache-" + scenario);
+        cache = Path.Combine(fixtures, "Cache-" + scenario + "-" + Guid.NewGuid().ToString("N"));
         Patch(AccessTools.PropertyGetter(typeof(GenFilePaths), "SaveDataFolderPath"), nameof(CachePath));
         Patch(AccessTools.Method(typeof(Waylith.Assets.ContentPack), "Mount"), nameof(Mount));
         Patch(AccessTools.Method(typeof(ShaderDefRegistry), "RegisterShaderDirectories"), nameof(Shaders));
@@ -167,13 +167,18 @@ internal static class Harness
         if (errors.Count > 0) throw new Exception(string.Join("\n", errors));
         var selectedRuntime = AppDomain.CurrentDomain.GetAssemblies().Single(x => x.GetName().Name == "RimUnity");
         Assert((bool)selectedRuntime.GetType("RimUnity.RuntimeInfo").GetProperty("IsStandalone").GetValue(null) == standalone, "standalone is used when enabled; otherwise embedded supplies runtime");
+        string resourceRoot = (string)selectedRuntime.GetType("RimUnity.RuntimeInfo").GetProperty("ResourceRoot").GetValue(null);
         if (standalone && scenario != "standalone-only" && scenario != "ordinary-standalone-only")
-            Assert((string)selectedRuntime.GetType("RimUnity.RuntimeInfo").GetProperty("ResourceRoot").GetValue(null) == Path.Combine(independent.RootDir, "1.7"), "runtime and resources retain actual standalone owner");
+            Assert(resourceRoot == Path.Combine(independent.RootDir, "1.7"), "runtime and resources retain actual standalone owner");
         Assert(runtimeInitializations == 1, "one runtime initialization across repeated XML calls");
         Assert(mounted == 0, "loose runtime resources require no native asset-pack mount");
         Assert(shaderRegistrations == (standalone ? 0 : 1), "shader registration matches selected source");
         Assert(active.Sum(m => m.foldersToLoadDescendingOrder.Count - 1) == (standalone ? 0 : 1), "one Def resource folder, independent content folders preserved");
-        Assert(Directory.Exists(cache) == !standalone, "standalone never extracts or mounts an embedded payload");
+        bool expectsCache = !standalone && Path.GetFullPath(resourceRoot).StartsWith(cache + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        Assert(Directory.Exists(cache) == expectsCache, "only the selected legacy archive extracts files");
+        if (!standalone && scenario is "single" or "duplicates" or "directory-fallback")
+            Assert(resourceRoot == Path.Combine(scenario == "directory-fallback" ? b.RootDir : a.RootDir, "1.7", "RimUnityRuntime"),
+                "directory payload loads directly from the selected mod folder");
         foreach (string name in new[] { "RimUnity", "RimUnity.Core", "RimUnity.Spine" })
             Assert(AppDomain.CurrentDomain.GetAssemblies().Count(x => x.GetName().Name == name) == 1, "unique CLR identity: " + name);
         if (scenario == "standalone-only" || scenario == "ordinary-standalone-only") { Console.WriteLine("PASS scenario " + scenario); return; }

@@ -75,7 +75,7 @@ internal static class RuntimeSelection
                 .OrderByDescending(c => c.Payload.Version).ThenByDescending(c => c.Payload.BuiltAtUtc)
                 .ThenBy(c => c.Payload.Hash, StringComparer.Ordinal)
                 .ThenBy(c => c.Owner.PackageId, StringComparer.Ordinal).ThenBy(c => c.Payload.Path, StringComparer.Ordinal)
-                .GroupBy(c => c.Payload.Hash, StringComparer.Ordinal).Select(g => g.First()).ToArray();
+                .ToArray();
             if (AppDomain.CurrentDomain.GetAssemblies().Any(a => Names.Contains(a.GetName().Name)))
                 throw new InvalidOperationException("检测到提前加载的 RimUnity DLL，请勿将 References 放入模组。/ Runtime DLLs loaded early; do not deploy References.");
             (RuntimePayload Payload, ModContentPack Owner) selected = default;

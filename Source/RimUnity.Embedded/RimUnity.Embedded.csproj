@@ -7,14 +7,16 @@
     <Reference Include="Assembly-CSharp" HintPath="$(RimWorldDir)/Assembly-CSharp.dll" />
     <Reference Include="Waylith" HintPath="$(RimWorldDir)/Waylith.dll" />
     <Reference Include="0Harmony" HintPath="$(HarmonyPath)" />
-    <EmbeddedResource Include="$(PayloadPath)" LogicalName="RimUnity.Payload.zip" />
+    <EmbeddedResource Include="$(PayloadPath)" LogicalName="RimUnity.Payload.zip" Condition="'$(PayloadPath)' != ''" />
+    <EmbeddedResource Include="$(PayloadDigestPath)" LogicalName="RimUnity.Payload.sha256" Condition="'$(PayloadDigestPath)' != ''" />
   </ItemGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="RimUnityCoordinatorRevision" Value="2" />
+    <AssemblyMetadata Include="RimUnityCoordinatorRevision" Value="2" Condition="'$(PayloadDigestPath)' == ''" />
+    <AssemblyMetadata Include="RimUnityCoordinatorRevision" Value="3" Condition="'$(PayloadDigestPath)' != ''" />
     <AssemblyMetadata Include="RimUnityBuiltAtUtc" Value="$(RimUnityBuiltAtUtc)" />
   </ItemGroup>
   <Target Name="RequirePayload" BeforeTargets="PrepareForBuild">
-    <Error Condition="!Exists('$(PayloadPath)')" Text="请通过根目录 build.cmd 或 sh build.sh 构建内置载荷。" />
+    <Error Condition="('$(PayloadPath)' == '' And !Exists('$(PayloadDigestPath)')) Or ('$(PayloadDigestPath)' == '' And !Exists('$(PayloadPath)')) Or ('$(PayloadPath)' != '' And '$(PayloadDigestPath)' != '')" Text="请通过根目录 build.cmd 或 sh build.sh 构建内置载荷。" />
     <Error Condition="'$(ContainerId)' == ''" Text="内置容器必须声明构建身份。" />
   </Target>
   <Target Name="CopyEmbeddedContainer" AfterTargets="Build">

@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory)][string]$GameRoot, [Parameter(Mandatory)][string]$FixtureRoot, [string]$LegacyCarrier = '', [string]$WorkshopRoot = '', [switch]$SharedConsumer)
+﻿param([Parameter(Mandatory)][string]$GameRoot, [Parameter(Mandatory)][string]$FixtureRoot, [string]$LegacyCarrier = '', [string]$WorkshopRoot = '', [switch]$SharedConsumer, [switch]$StartupOnly)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ModsSwap.ps1')
 if ($WorkshopRoot -and !(Test-Path -LiteralPath (Join-Path $WorkshopRoot '1.7/Assemblies/RimUnity.dll'))) { throw '工坊运行时目录无效。' }
@@ -48,7 +48,13 @@ try {
         $carrierTarget = Join-Path $target '1.7/Assemblies/RimUnity.Embedded.dll'
         if ($SharedConsumer -and $letter -eq 'B') {
             if (Test-Path -LiteralPath $carrierTarget) { Remove-Item -LiteralPath $carrierTarget }
-        } else { Copy-Item -LiteralPath $carrier -Destination $carrierTarget -Force }
+        } else {
+            Copy-Item -LiteralPath $carrier -Destination $carrierTarget -Force
+            $runtime = Join-Path $target '1.7/RimUnityRuntime'
+            if (!(Test-Path -LiteralPath $runtime)) {
+                Copy-Item -LiteralPath (Join-Path $repo 'artifacts/Embedded/RimUnityRuntime') -Destination $runtime -Recurse
+            }
+        }
     }
     $ordinary = $testMods[3]
     Copy-Item -LiteralPath (Join-Path $FixtureRoot 'Ordinary') -Destination $ordinary -Recurse
@@ -57,13 +63,15 @@ try {
     [IO.File]::WriteAllText((Join-Path $ordinary 'LoadFolders.xml'), '<loadFolders><v1.7><li>1.7</li></v1.7></loadFolders>', [Text.UTF8Encoding]::new($false))
     $modes = @('standalone','embedded')
     if ($WorkshopRoot) { $modes += 'workshop' }
+    $gameVersion = (Get-Content -LiteralPath (Join-Path $GameRoot 'Version.txt') -Raw).Trim()
     foreach ($mode in $modes) {
         $save = Join-Path $run $mode
         [IO.Directory]::CreateDirectory((Join-Path $save 'Config')) | Out-Null
         $standalone = if ($mode -eq 'standalone') { '<li>chezhou.rimunity</li><li>test.ordinary</li>' } elseif ($mode -eq 'workshop') { '<li>chezhou.rimunity_steam</li><li>test.ordinary</li>' } else { '' }
-        [IO.File]::WriteAllText((Join-Path $save 'Config/ModsConfig.xml'), "<ModsConfigData><version>1.7.4980 rev60</version><activeMods><li>brrainz.harmony</li><li>test.a</li>$standalone<li>ludeon.rimworld</li><li>test.b</li><li>test.c</li></activeMods></ModsConfigData>", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $save 'Config/ModsConfig.xml'), "<ModsConfigData><version>$gameVersion</version><activeMods><li>brrainz.harmony</li><li>test.a</li>$standalone<li>ludeon.rimworld</li><li>test.b</li><li>test.c</li></activeMods></ModsConfigData>", [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText((Join-Path $save 'Config/Prefs.xml'), '<PrefsData><screenWidth>1024</screenWidth><screenHeight>768</screenHeight><fullscreen>False</fullscreen><volumeMaster>0</volumeMaster><langFolderName>English</langFolderName><devMode>True</devMode></PrefsData>', [Text.UTF8Encoding]::new($false))
-        $process = Start-Process -FilePath (Join-Path $GameRoot 'RimWorld.exe') -WorkingDirectory $GameRoot -ArgumentList "-savedatafolder=$save", '-RimUnityEmbeddedTest' -WindowStyle Hidden -PassThru
+        $testArgument = if ($StartupOnly) { '-RimUnityEmbeddedStartupTest' } else { '-RimUnityEmbeddedTest' }
+        $process = Start-Process -FilePath (Join-Path $GameRoot 'RimWorld.exe') -WorkingDirectory $GameRoot -ArgumentList "-savedatafolder=$save", $testArgument -WindowStyle Hidden -PassThru
         Write-Output "启动测试：$mode；PID=$($process.Id)；数据目录=$save"
         $timer = [Diagnostics.Stopwatch]::StartNew()
         while (!$process.HasExited -and $timer.Elapsed.TotalSeconds -lt 240) { Start-Sleep -Seconds 2; $process.Refresh() }
@@ -76,9 +84,10 @@ try {
         $report = Get-Content -LiteralPath $reportPath -Encoding UTF8 -Raw | ConvertFrom-Json
         $expectedSource = if ($mode -eq 'embedded') { 'embedded' } else { 'standalone' }
         $expectedCopies = if ($SharedConsumer) { 2 } else { 3 }
-        if (!$report.passed -or $report.menuDraws -lt 3 -or $report.source -ne $expectedSource -or $report.copies -ne $expectedCopies) { throw "游戏测试未通过：$reportPath" }
+        if (!$report.passed -or (!$StartupOnly -and $report.menuDraws -lt 3) -or $report.source -ne $expectedSource -or $report.copies -ne $expectedCopies) { throw "游戏测试未通过：$reportPath" }
         $hasCache = Test-Path -LiteralPath (Join-Path $save 'RimUnity/Embedded')
-        if ($hasCache -ne ($mode -eq 'embedded')) { throw '独立版不应释放内置载荷；内置版应创建资源缓存。' }
+        if ($hasCache) { throw '目录式内置和独立版均不应创建解包缓存。' }
+        if ($mode -eq 'embedded' -and (Split-Path -Leaf $report.resourceRoot) -ne 'RimUnityRuntime') { throw '游戏未从发布目录加载内置运行时。' }
         if ($mode -ne 'embedded' -and !$report.ordinaryDll) { throw '普通 DLL 未通过真实游戏兼容验证。' }
         if ($mode -eq 'workshop') {
             if ($report.runtimeOwner -ne 'chezhou.rimunity_steam' -or
@@ -86,7 +95,8 @@ try {
                 throw "没有使用指定的工坊副本：$reportPath"
             }
         }
-        Write-Output "PASS 游戏启动：$mode；3 个内容测试模组；菜单已绘制；报告=$reportPath"
+        $menu = if ($StartupOnly) { '' } else { '菜单已绘制；' }
+        Write-Output "PASS 游戏启动：$mode；3 个内容测试模组；${menu}报告=$reportPath"
     }
 } finally {
     # 先停掉本脚本启动的游戏进程，再按 journal 还原：测试副本、登记的测试模组目录、原模组一起处理。

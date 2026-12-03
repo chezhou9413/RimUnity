@@ -1,14 +1,14 @@
-# 内置运行时接入 · 0.1.14
+# 内置运行时接入
 
-内置包提供与独立前置完全相同的 `RimUnity.Core`、`RimUnity`、`RimUnity.Spine` 类型和程序集身份，连同框架全部 Defs、GLSL、双语设置文字与许可。`RimUnity.Embedded.dll` 是容器和加载入口，不是第二套 API，也不包含真实 Unity 引擎、游戏程序集或 Harmony。
+内置包提供与独立前置完全相同的 `RimUnity.Core`、`RimUnity`、`RimUnity.Spine` 类型和程序集身份，连同框架全部 Defs、GLSL、双语设置文字与许可。`RimUnity.Embedded.dll` 负责选择和加载运行时。随包的 `RimUnityRuntime/` 目录存放运行时程序集和资源。
 
 文件名始终为 `RimUnity.Embedded.dll`；容器内部程序集名含构建哈希，使不同版本可以同时被 .NET 扫描。引导状态在进程中共享，实际 API 的三个程序集名称与身份不变。
 
 ## 下载与依赖
 
-完整发版应从同一次构建生成独立版和内置包。源码用户运行 `Tools/Build.ps1` 后用 `Tools/Pack.ps1` 打包；接入时保持 `RimUnity.Embedded.dll`、`RimUnity.Embedded.targets`、`References/` 的相对位置。
+完整发版应从同一次构建生成独立版和内置包。源码用户运行 `Tools/Build.ps1` 后用 `Tools/Pack.ps1` 打包；接入时保持 `RimUnity.Embedded.dll`、`RimUnity.Embedded.targets`、`RimUnityRuntime/` 和 `References/` 的相对位置。
 
-所有接入方式都依赖 RimWorld 1.7 和 Harmony。内容模组的 `About/About.xml` 应声明 `brrainz.harmony` 为依赖并在它之后加载；内置模式无需强制依赖 `Chezhou.RimUnity`。纯资源模组只需将内置 DLL 放到有效加载目录的 `Assemblies` 中，通常是 `1.7/Assemblies`。不要把 References 放进去。
+所有接入方式都依赖 RimWorld 1.7 和 Harmony。内容模组的 `About/About.xml` 应声明 `brrainz.harmony` 为依赖并在它之后加载；内置模式无需强制依赖 `Chezhou.RimUnity`。纯资源模组将引导器放入有效加载目录的 `Assemblies`，并将 `RimUnityRuntime/` 放到与 `Assemblies` 同级的位置。References 仅供编译。
 
 ## C# 内容模组
 
@@ -30,10 +30,17 @@
 导入后自动添加三份编译引用。普通编译输出保留在 `bin/Release/net10.0/`，可供其他工程的 ProjectReference 使用；不要将 OutputPath 设成游戏的 Assemblies 目录。构建向目标模组发布：
 
 ```text
-MyMod/1.7/Assemblies/
-  RimUnity.Embedded.dll
-  MyMod.rimunity
-  MyMod.rimunity.json
+MyMod/1.7/
+  Assemblies/
+    RimUnity.Embedded.dll
+    MyMod.rimunity
+    MyMod.rimunity.json
+  RimUnityRuntime/
+    runtime.json
+    Assemblies/
+    Defs/
+    Shaders/
+    Languages/
 ```
 
 `.rimunity` 仍是原内容程序集，只有后缀不同；JSON 声明协议和最低运行时版本。默认最低版本为 0.1.9，可通过 `RimUnityMinimumVersion` 提高要求，不能降低到实际 API 要求以下。所有依赖这些类型的跨程序集项目也必须各自导入 targets 并发布到所属模组；ProjectReference 使用普通编译输出。不同内容程序集应有不同 AssemblyName。
@@ -45,9 +52,9 @@ MyMod/1.7/Assemblies/
 0.1.14 根据实际加载的三份运行时程序集及其共同所属内容包识别前置，并校验协议和有效资源目录。不依赖包 ID、模组名称或 Steam 链接；管理器改写标识不会使真实运行时被漏认。若归属不唯一、程序集混装或资源缺失，则明确报错。
 
 1. 从 0.1.13 起，独立 `Chezhou.RimUnity` 恢复在 `1.7/Assemblies` 提供普通运行时 DLL，并由原版提前加载，以兼容已有 C# 模组的类型扫描。启用独立版时固定使用其 DLL、Defs 和 Shader；内置包不会替换它，也不会读取或挂载内置载荷。独立版必须满足内容最低版本要求，不满足时需更新独立版。
-2. 没有独立版时，只扫描已启用模组的有效加载目录，选择协议兼容、满足全部延迟内容最低版本要求的最高内置版本。同版本先按内嵌 `runtime.json` 的 UTC 构建时间 `builtAtUtc` 降序选择，再按载荷哈希 Ordinal 升序稳定选择；同版本不同载荷仅警告，不中止。缺少时间戳的历史包视为最早；格式错误时警告并按缺失处理。相同载荷只加载一次，提供方按 packageId、规范化绝对路径排序。未启用模组、其他目录与网络版本不参与选择。涅瓦莲等携带内置包的内容模组不能直接替代普通 DLL 模组所需的独立前置。
-3. 原版完成首次 Mod 构造后，引导器在 `LoadModXML` 前选定运行时。先登记运行时程序集并创建其 Mod，再载入所有 `.rimunity`，登记到各自 `ModContentPack`，刷新类型缓存并仅构造这些程序集内的 Mod。不重新调用全局 Mod 工厂，不重试其他模组失败的构造；与旧内置入口混装时仍优先执行这一规则。新版协调者按修订号、构建时间降序及程序集身份升序选举，不依赖构造顺序。切换语言重建内容包时，原协调者将已加载的程序集和内置资源目录重新登记到仍启用原加载目录的同一模组，并更新延迟 Mod 实例的内容包引用。不会重新选库或构造 Mod。
-4. 仅在内置模式下，选中的框架资源按载荷 SHA-256 释放到游戏用户数据目录的 `RimUnity/Embedded/<hash>`，仅向提供方挂载这一个资源目录；原有模组目录不变。单份损坏或不完整载荷会被记录并跳过；只有尚未装载运行时程序集、挂载资源时才允许尝试下一候选。装载开始后不切换另一套运行时。资源缓存损坏会明确警告，可关闭游戏后删除提示中的对应哈希目录，再启动重新生成。
+2. 没有独立版时，只扫描已启用模组的有效加载目录，选择协议兼容、满足全部延迟内容最低版本要求的最高内置版本。同版本先按 `runtime.json` 的 UTC 构建时间 `builtAtUtc` 降序选择，再按载荷哈希 Ordinal 升序稳定选择；同版本不同载荷仅警告，不中止。缺少时间戳的历史包视为最早；格式错误时警告并按缺失处理。相同载荷只加载一次，提供方按 packageId、规范化绝对路径排序。未启用模组、其他目录与网络版本不参与选择。涅瓦莲等携带内置包的内容模组不能直接替代普通 DLL 模组所需的独立前置。
+3. 原版完成首次 Mod 构造后，引导器在 `LoadModXML` 前选定运行时。先登记运行时程序集并创建其 Mod，再载入所有 `.rimunity`，登记到各自 `ModContentPack`，刷新类型缓存并仅构造这些程序集内的 Mod。不重新调用全局 Mod 工厂，不重试其他模组失败的构造；与旧内置入口混装时仍优先执行这一规则。新版协调者按修订号、构建时间降序及程序集身份升序选举，不依赖构造顺序。切换语言重建内容包时，原协调者把已加载的程序集和资源目录重新登记到仍启用原加载目录的模组，并将已有延迟 Mod 实例关联到新的内容包。
+4. 目录式内置包从选中模组的 `RimUnityRuntime/` 原地加载。引导器先检查清单与文件哈希，再向选中的模组挂载资源。旧版 ZIP 内置包仍可使用，选中时解压到游戏用户数据目录的 `RimUnity/Embedded/<hash>`。候选缺失或损坏时会记录原因并尝试下一份。运行时程序集开始装载后固定使用该运行时。
 
 内容资源继续保存在各自 `1.7/Data/RimUnity`，调用 `PrefabLoader.Load(contentMod, path)` 时仍传入资源所属模组。内置包不复制、不合并其他模组的资源，也不改变内容 Mod 的实例归属。Unity 导出流程不变，没有新的导出开关。
 
@@ -63,7 +70,7 @@ MyMod/1.7/Assemblies/
 | 内容程序集身份重复 | 每个内容程序集使用唯一 AssemblyName，不要把同一个内容 DLL 发布到多个模组。 |
 | 找不到 JSON 或类型 | 保留 `.rimunity.json`，确认关联程序集都采用延迟接入且对应模组已启用。 |
 
-RimUnity 自有代码为 MIT；UGUI 保留 MIT 声明，Spine Runtime 使用其独立许可。分发内置 DLL 时其中已包含许可；下载包也提供可直接阅读的 `LICENSE` 与 `ThirdParty/`。References 仅供编译，禁止作为额外运行时部署。
+RimUnity 自有代码为 MIT；UGUI 保留 MIT 声明，Spine Runtime 使用其独立许可。内置包和运行时目录都提供可直接阅读的 `LICENSE` 与 `ThirdParty/`。References 仅供编译，禁止作为额外运行时部署。
 
 引导器仅在启动时扫描启用模组的有效加载目录下的 Assemblies，不扫描其他资源目录或未启用模组。内容发现与运行时载荷发现独立；内容模组无需各自携带 Embedded。内置模式校验候选载荷；独立模式直接复用已加载运行时。脚本接入需要刷新游戏类型缓存，这部分开销取决于整个模组列表的类型数量。
 
@@ -71,6 +78,6 @@ RimUnity 自有代码为 MIT；UGUI 保留 MIT 声明，Spine Runtime 使用其�
 
 ## 构建时间与共享运行时
 
-`Tools/Build-Embedded.ps1 -BuiltAtUtc '2026-11-04T08:30:00Z'` 可固定本次构建时间；省略时使用当前 UTC。ZIP 条目时间和顺序固定，相同输入和构建时间可复现同一载荷。复制、打包内容模组时必须原样保留产物，不能重写时间。时间戳用于同版本构建排序，不代替 API 版本兼容声明。
+`Tools/Build-Embedded.ps1 -BuiltAtUtc '2026-11-04T08:30:00Z'` 可固定本次构建时间；省略时使用当前 UTC。相同输入和构建时间可复现同一运行时清单。复制和打包时原样保留引导器与运行时目录。时间戳用于同版本构建排序，不代替 API 版本兼容声明。
 
-新版载荷清单同时声明 `coordinatorRevision=2`。依赖其他内容模组提供运行时的项目可以设置 `RimUnityIncludeEmbeddedRuntime=false`，只发布 `.rimunity` 与清单，但必须确保强制依赖的提供方包含新版引导器。所有运行时使用者都必须保留其最低版本声明；不能将普通 DLL 提前引用延迟类型。
+目录式载荷清单声明 `coordinatorRevision=3`，使同时支持目录加载和语言切换重载的引导器优先于修订 2。依赖其他内容模组提供运行时的项目可以设置 `RimUnityIncludeEmbeddedRuntime=false`，只发布 `.rimunity` 与清单，但必须确保强制依赖的提供方包含新版引导器。所有运行时使用者都必须保留其最低版本声明；不能将普通 DLL 提前引用延迟类型。
