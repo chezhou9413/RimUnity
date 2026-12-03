@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 
-//只加载托管程序集；图形、原生挂载与运行时初始化由离线边界钩子代替。
+//离线加载游戏程序集，在临时目录验证资源挂载，由夹具接管图形和运行时初始化。
 AppDomain.CurrentDomain.AssemblyResolve += (_, request) =>
 {
     string name = new AssemblyName(request.Name).Name;

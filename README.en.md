@@ -8,18 +8,18 @@ RimUnity is a Unity asset exporter and runtime framework for RimWorld 1.7. Creat
 
 ## Quick start
 
-**The current source version is 0.1.27. Published builds of the standalone mod, embedded runtime and Unity exporter are available from [Releases](https://github.com/chezhou9413/RimUnity/releases).**
+**The current source version is 0.1.28. Published builds of the standalone mod, embedded runtime and Unity exporter are available from [Releases](https://github.com/chezhou9413/RimUnity/releases).**
 
-Version 0.1.27 fixes a startup error caused by a Waylith render callback change in RimWorld 1.7.5021.
+Version 0.1.28 adds optional single-file `catalog.zip` exports, loads the embedded runtime from the mod directory, restores resources and scripts after a language change, and reduces particle trail overhead.
 
 | Integration | Usage |
 | --- | --- |
 | Standalone dependency | Enable Harmony, RimUnity and content mods. All content shares the standalone runtime. |
-| Embedded runtime | Resource-only mods carry `RimUnity.Embedded.dll`. C# content mods must publish deferred scripts through the included `.targets`. See the [integration guide](Docs/en/EmbeddedRuntime.md). |
+| Embedded runtime | Resource-only mods ship `Assemblies/RimUnity.Embedded.dll` and place `RimUnityRuntime/` alongside the `Assemblies/` folder. C# content mods publish deferred scripts through the included `.targets`. See the [integration guide](Docs/en/EmbeddedRuntime.md). |
 
 **Both modes require Harmony.** Since 0.1.13, standalone runtime DLLs load early again to support ordinary C# mods. Enabled standalone always supplies the runtime; dependent mods load after it. Without standalone, the highest compatible embedded version satisfying content requirements wins. References are compile-only. Selection works offline without automatic updates.
 
-RimUnity provides compatibility APIs on Waylith and **does not include or load a separate, real Unity engine**. See the [release notes](Docs/en/Release-0.1.27.md) for this version's changes.
+RimUnity provides compatibility APIs on Waylith and **does not include or load a separate, real Unity engine**. See the [release notes](Docs/en/Release-0.1.28.md) for this version's changes.
 
 Players only need Harmony, RimUnity and the relevant content mod; the Unity Editor is not required. Asset authors should start with [installing the exporter and exporting a first prefab](Docs/en/ExporterSetup.md).
 

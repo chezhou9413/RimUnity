@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$GameRoot, [Parameter(Mandatory)][string]$HarmonyPath, [string]$RuntimeDirectory = '', [string]$OutputDirectory = '', [string]$BuiltAtUtc = '')
+﻿param([Parameter(Mandatory)][string]$GameRoot, [Parameter(Mandatory)][string]$HarmonyPath, [string]$RuntimeDirectory = '', [string]$OutputDirectory = '', [string]$BuiltAtUtc = '')
 $ErrorActionPreference = 'Stop'
 $buildArgs = @('embedded', '--game', $GameRoot, '--harmony', $HarmonyPath)
 if ($RuntimeDirectory) { $buildArgs += @('--runtime', $RuntimeDirectory) }

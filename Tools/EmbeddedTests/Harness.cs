@@ -2,17 +2,19 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Verse;
+using ContentPack = Waylith.Assets.ContentPack;
 
 //用实际 CLR、游戏 Mod 工厂和发行版 DLL 检查启动顺序，禁止进入游戏渲染。
 internal static class Harness
 {
     private static readonly Harmony harmony = new("RimUnity.OfflineVerification");
-    private static int runtimeInitializations, mounted, shaderRegistrations;
+    private static int runtimeInitializations, shaderRegistrations;
     private static string cache;
     private static readonly List<string> errors = new();
     private static readonly List<string> messages = new();
     private static string scenarioName;
 
+    //在独立进程中校验当前场景的引导器、程序集和资源归属。
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Run(string[] args)
     {
@@ -20,7 +22,6 @@ internal static class Harness
         scenarioName = scenario;
         cache = Path.Combine(fixtures, "Cache-" + scenario + "-" + Guid.NewGuid().ToString("N"));
         Patch(AccessTools.PropertyGetter(typeof(GenFilePaths), "SaveDataFolderPath"), nameof(CachePath));
-        Patch(AccessTools.Method(typeof(Waylith.Assets.ContentPack), "Mount"), nameof(Mount));
         Patch(AccessTools.Method(typeof(ShaderDefRegistry), "RegisterShaderDirectories"), nameof(Shaders));
         Patch(AccessTools.PropertyGetter(typeof(GenTypes), "AllTypes"), nameof(Types));
         Patch(AccessTools.Method(typeof(DeepProfiler), "Start"), nameof(Defer));
@@ -159,7 +160,7 @@ internal static class Harness
         {
             string expected = missingResources ? "runtime resources are missing" : incomplete ? "assembly ownership conflict" : ambiguous ? "runtime owner is ambiguous" : "Update standalone RimUnity";
             Assert(errors.Count == 1 && errors[0].Contains(expected), "explicit error: " + scenario);
-            Assert(mounted == 0 && !Directory.Exists(cache), "failure never mounts or extracts fallback resources");
+            Assert(ContentPack.Mounts.Count == 0 && !Directory.Exists(cache), "failure never mounts or extracts fallback resources");
             Assert(runtimeInitializations == (standalone ? 1 : 0), "no extra runtime on failure");
             Assert(!AppDomain.CurrentDomain.GetAssemblies().Any(x => x.GetName().Name == "EmbeddedFixture.Library"), "incompatible content not loaded");
             return;
@@ -171,7 +172,7 @@ internal static class Harness
         if (standalone && scenario != "standalone-only" && scenario != "ordinary-standalone-only")
             Assert(resourceRoot == Path.Combine(independent.RootDir, "1.7"), "runtime and resources retain actual standalone owner");
         Assert(runtimeInitializations == 1, "one runtime initialization across repeated XML calls");
-        Assert(mounted == 0, "loose runtime resources require no native asset-pack mount");
+        Assert(ContentPack.Mounts.Count == 0, "loose runtime resources require no native asset-pack mount");
         Assert(shaderRegistrations == (standalone ? 0 : 1), "shader registration matches selected source");
         Assert(active.Sum(m => m.foldersToLoadDescendingOrder.Count - 1) == (standalone ? 0 : 1), "one Def resource folder, independent content folders preserved");
         bool expectsCache = !standalone && Path.GetFullPath(resourceRoot).StartsWith(cache + Path.DirectorySeparatorChar, StringComparison.Ordinal);
@@ -207,6 +208,7 @@ internal static class Harness
         Console.WriteLine("PASS scenario " + scenario);
     }
 
+    //检查语言重载后程序集、资源目录和原有 Mod 实例是否回到对应的内容包。
     private static void VerifyReload(ModContentPack[] mods, ModContentPack a, ModContentPack b, bool standalone, bool excludeConsumer)
     {
         var active = LoadedModManager.RunningModsListForReading;
@@ -279,15 +281,16 @@ internal static class Harness
             && pack.foldersToLoadDescendingOrder.SequenceEqual(folders[i])).All(same => same), "repeated reload preserves assembly and folder lists");
         Assert(ReferenceEquals(cachedTypes, typeof(Mod).AllSubclasses()) && shaderRegistrations == registered,
             "repeated reload leaves live type cache and shader registration untouched");
-        Assert(runtimeInitializations == 1 && contentReconstructions == 0 && mounted == 0 && errors.Count == 0,
+        Assert(runtimeInitializations == 1 && contentReconstructions == 0 && ContentPack.Mounts.Count == 0 && errors.Count == 0,
             "reload never reconstructs Mods, remounts or reports an error");
         if (scenarioName == "reload-embedded")
             VerifyPackMount(resourceRoot, registered);
     }
 
+    //通过宿主的实际挂载列表和包内容确认重载行为。
     private static void VerifyPackMount(string root, int expectedShaders)
     {
-        //只在本场景的临时解包缓存中创建真实 ZIP，由 Waylith 管理映射及释放。
+        //在临时运行时目录中创建真实 ZIP，由 Waylith 管理挂载及释放。
         string path = Path.Combine(root, "Assets.zip");
         using (var archive = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
         {
@@ -297,21 +300,21 @@ internal static class Harness
         try
         {
             var pack = Waylith.Assets.AssetPack.TryOpen(path);
-            var existing = Waylith.Assets.ContentPack.Mount(root, pack, Waylith.Assets.AssetPackManifest.ReadStamps(path));
-            int before = mounted;
+            var existing = ContentPack.Mount(root, pack, Waylith.Assets.AssetPackManifest.ReadStamps(path));
             LoadedModManager.LoadModXML(true);
-            Assert(mounted == before && Waylith.Assets.ContentPack.Mounts.Contains(existing), "existing Assets.zip mount is kept, not replaced");
-            Waylith.Assets.ContentPack.Unmount(root);
+            Assert(ContentPack.Mounts.Count == 1 && ContentPack.Mounts[0] == existing, "existing Assets.zip mount is kept, not replaced");
+            ContentPack.Unmount(root);
+            Assert(ContentPack.Mounts.Count == 0, "unmount removes the original Assets.zip mount");
             LoadedModManager.LoadModXML(true);
-            var restored = Waylith.Assets.ContentPack.Mounts.Single(m => m.Root == existing.Root);
-            Assert(mounted == before + 1 && restored != existing && restored.Pack.Read("test.txt").SequenceEqual(new byte[] { 42 }), "unmounted Assets.zip reopens and serves the original entries");
+            var restored = ContentPack.Mounts.Single();
+            Assert(restored.Root == existing.Root && restored != existing && restored.Pack.Read("test.txt").SequenceEqual(new byte[] { 42 }), "unmounted Assets.zip reopens and serves the original entries");
             LoadedModManager.LoadModXML(true);
-            Assert(mounted == before + 1 && Waylith.Assets.ContentPack.Mounts.Contains(restored) && shaderRegistrations == expectedShaders,
+            Assert(ContentPack.Mounts.Count == 1 && ContentPack.Mounts[0] == restored && shaderRegistrations == expectedShaders,
                 "restored Assets.zip is not mounted twice and does not register shaders twice");
         }
         finally
         {
-            Waylith.Assets.ContentPack.Unmount(root);
+            ContentPack.Unmount(root);
             File.Delete(path);
         }
     }
@@ -342,7 +345,6 @@ internal static class Harness
     }
     private static void Patch(MethodBase target, string prefix) => harmony.Patch(target, prefix: new HarmonyMethod(typeof(Harness), prefix));
     private static bool CachePath(ref string __result) { __result = cache; return false; }
-    private static bool Mount() { mounted++; return scenarioName == "reload-embedded"; }
     private static bool Shaders() { shaderRegistrations++; return false; }
     private static bool Types(ref List<Type> __result) { __result = LoadedModManager.RunningMods.SelectMany(m => m.assemblies.loadedAssemblies).Distinct().SelectMany(a => a.GetTypes()).Where(t => t != typeof(FailingMod) || LoadedModManager.RunningMods.Any(m => m.PackageId == "test.failed")).ToList(); return false; }
     private static bool LogLine(MethodBase __originalMethod, string __0) { messages.Add(__0); if (__originalMethod.Name == "Error") errors.Add(__0); Console.WriteLine(__0); return false; }
