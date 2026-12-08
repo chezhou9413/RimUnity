@@ -31,18 +31,18 @@
 | RimWorld 安装目录 | 含 `Waylith.dll` 的 RimWorld 1.7 游戏根目录，不是 Mods 目录 |
 | ShaderTool exe | `RimUnity.ShaderTool.exe` 的完整路径 |
 
-TGZ 的工具位于已安装包的 `Tools~/ShaderTool`。可以先打开 `Tools → RimUnity → 一键导出项目粒子`：没有有效的已保存工具路径时，该窗口会查找随包附带的工具；将显示的 `ShaderTool exe` 路径复制到单个预制体窗口或构建管理器即可。若窗口仍显示旧工具路径，重新选择与当前版本对应的工具。
+TGZ 的工具位于已安装包的 `Tools~/ShaderTool`。在构建管理器的「构建设置」选择当前版本对应的 `RimUnity.ShaderTool.exe`。
 
 源码安装时，构建后的工具位于仓库 `Tools/bin/ShaderTool/RimUnity.ShaderTool.exe`。不要只移动其中的 EXE，需保留同目录下的 DLL、deps.json 和 runtimeconfig.json。运行该工具需要可用的 .NET 10 环境；安装 .NET 10 SDK 也可用于后续脚本编译。
 
-ShaderTool 使用本机游戏的编译接口。游戏程序集不随插件分发，作者必须设置自己的游戏安装目录。单个导出中的自定义 Shader 转换需要这两项工具路径；构建管理器也会检查它们。
+ShaderTool 使用本机游戏的编译接口。游戏程序集不随插件分发，作者必须设置自己的游戏安装目录。构建管理器会检查这两项路径。
 
 ## 第一次导出一个粒子预制体
 
-1. 在 Unity 中制作一个简单的 ParticleSystem，先确认原效果能播放，再将它保存为项目中的 Prefab 资产。
-2. 打开 `Tools → RimUnity → 导出明文预制体`，将 Prefab 资产拖入 `Prefab` 字段。
-3. 将逻辑路径填为 `Effects/BasicBurst`，写上便于识别的描述。
-4. 选择内容模组根目录，填写游戏和 ShaderTool 路径，然后点击“导出”。
+1. 在 Unity 中制作一个简单的 ParticleSystem，先确认原效果能播放，并保存为 `Assets/Effects/BasicBurst.prefab`。
+2. 打开 `RimUnity → 明文资源构建管理器`。
+3. 在「构建设置」填写内容仓库、游戏和 ShaderTool 路径，将 AB 标签 `effects` 映射到目标内容模组。
+4. 将 Prefab 加入 `effects` 分组，选中后点击「导出选中」。
 5. 检查窗口结果和 Console。成功后，内容模组中应出现 `1.7/Data/RimUnity/catalog.json` 及其依赖文件。
 
 选择项目中的 Prefab 资产，不要选择场景实例。导出器自动收集所需材质、贴图等依赖；遇到不支持的 Shader 或组件时，根据诊断处理。导出成功表示文件已生成，实际显示仍需在游戏里核对。
@@ -52,7 +52,7 @@ ShaderTool 使用本机游戏的编译接口。游戏程序集不随插件分发
 内容模组声明 RimUnity 依赖，引用框架程序集，并在地图已加载后的游戏主线程调用：
 
 ```csharp
-var template = RimUnity.Assets.PrefabLoader.Load(contentMod, "Effects/BasicBurst");
+var template = RimUnity.Assets.PrefabLoader.Load(contentMod, "Bundles/effects/Assets/Effects/BasicBurst.prefab");
 var instance = RimUnity.Object.Instantiate(template);
 instance.transform.position = new RimUnity.Vector3(x, y, z);
 instance.SetActive(true);
@@ -64,6 +64,6 @@ instance.SetActive(true);
 
 ## 资源多了以后
 
-- 按目录批量导出粒子：`Tools → RimUnity → 一键导出项目粒子`。
+- 按目录批量导出粒子的自动化命令见[工作流](Workflow.md#4-批量与独立资源导出)。
 - 管理 AB 标签、独立入口及多个输出目录：`RimUnity → 明文资源构建管理器`，用法见[构建管理器](Publishing.md)。这些标签只用于组织明文导出，不会生成旧式二进制 AssetBundle。
 - 完整制作与发布流程见[工作流](Workflow.md)，组件和 Shader 的边界见[支持范围](Status.md)。

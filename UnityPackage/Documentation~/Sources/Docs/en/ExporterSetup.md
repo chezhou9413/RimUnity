@@ -31,18 +31,18 @@ Target your own content mod root, such as `C:/Mods/MyContentMod`, containing a v
 | RimWorld installation directory | RimWorld 1.7 game root containing `Waylith.dll`, not the Mods directory |
 | ShaderTool exe | Full path to `RimUnity.ShaderTool.exe` |
 
-The TGZ includes the tool under the installed package's `Tools~/ShaderTool`. Open `Tools → RimUnity → 一键导出项目粒子` (Batch export project particles) first: when no valid saved tool path exists, this window looks for the bundled tool. Copy the displayed `ShaderTool exe` path into the single-prefab window or build manager. If an older tool path is still shown, select the tool matching your current version.
+The TGZ includes the tool under the installed package's `Tools~/ShaderTool`. In the build manager settings, select the `RimUnity.ShaderTool.exe` for your installed version.
 
 For a source installation, the compiled tool is at `Tools/bin/ShaderTool/RimUnity.ShaderTool.exe` in the repository. Keep its DLL, deps.json and runtimeconfig.json alongside the executable; do not move the EXE alone. The tool needs a working .NET 10 environment. Installing the .NET 10 SDK also prepares you to compile game-side scripts.
 
-ShaderTool uses compiler interfaces from your local game. Game assemblies are not distributed with the package, so authors must configure their own installation path. Custom shader conversion in single-asset export requires both tool paths; the build manager checks them as well.
+ShaderTool uses compiler interfaces from your local game. Game assemblies are not distributed with the package, so authors must configure their own installation path. The build manager checks both paths.
 
 ## Export your first particle prefab
 
-1. Create a simple ParticleSystem in Unity, confirm it plays correctly, and save it as a prefab asset in the project.
-2. Open `Tools → RimUnity → 导出明文预制体` (Export plain-text prefab) and assign the asset to the `Prefab` field.
-3. Set its logical path to `Effects/BasicBurst` and enter a useful description.
-4. Select your content mod root, configure the game and ShaderTool paths, and click `导出` (Export).
+1. Create a simple ParticleSystem in Unity, confirm it plays correctly, and save it as `Assets/Effects/BasicBurst.prefab`.
+2. Open `RimUnity → 明文资源构建管理器` (Plain-text asset build manager).
+3. In build settings, configure the content repository, game and ShaderTool paths, then map the `effects` AssetBundle label to the target content mod.
+4. Add the prefab to the `effects` group, select it, and click `导出选中` (Export selected).
 5. Check the window result and Console. A successful export creates `1.7/Data/RimUnity/catalog.json` and dependency files in the content mod.
 
 Select a project prefab asset, not a scene instance. The exporter collects materials, textures and other dependencies. Resolve unsupported shader or component diagnostics as reported. Export success confirms that files were generated; visual correctness still needs to be checked in the game.
@@ -52,7 +52,7 @@ Select a project prefab asset, not a scene instance. The exporter collects mater
 Declare the RimUnity dependency, reference the framework assemblies, and call this on the game main thread after a map has loaded:
 
 ```csharp
-var template = RimUnity.Assets.PrefabLoader.Load(contentMod, "Effects/BasicBurst");
+var template = RimUnity.Assets.PrefabLoader.Load(contentMod, "Bundles/effects/Assets/Effects/BasicBurst.prefab");
 var instance = RimUnity.Object.Instantiate(template);
 instance.transform.position = new RimUnity.Vector3(x, y, z);
 instance.SetActive(true);
@@ -64,6 +64,6 @@ Restart the game after replacing files. Distribute your mod assemblies, catalog 
 
 ## Working with more assets
 
-- Export particle prefabs by folder through `Tools → RimUnity → 一键导出项目粒子`.
+- See [the workflow guide](Workflow.md#4-batch-and-standalone-resource-export) for the command to export particle prefabs by folder.
 - Manage AssetBundle labels, standalone entries and multiple output directories through `RimUnity → 明文资源构建管理器`; see [the build manager guide](Publishing.md). Labels organize plain-text exports rather than generating legacy binary AssetBundles.
 - See [the workflow guide](Workflow.md) for complete authoring and distribution, and [supported features](Status.md) for component and shader limitations.

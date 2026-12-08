@@ -4,7 +4,7 @@
 
 ## 在 Unity 中导出
 
-1. 在 RimUnity 导出窗口中设置 RimWorld 安装目录与 `RimUnity.ShaderTool.exe` 路径。
+1. 在 RimUnity 构建管理器的「构建设置」中设置 RimWorld 安装目录与 `RimUnity.ShaderTool.exe` 路径。
 2. 将材质用于 Prefab，或作为独立资源导出。
 3. 地图材质使用默认配置；用于 IMGUI 的独立材质设置 `ExportRequest.ui = true`。
 4. 随内容模组发布清单及全部 Shader、材质和纹理依赖。

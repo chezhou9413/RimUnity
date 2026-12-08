@@ -4,7 +4,7 @@
 
 ## 给所有导出入口安装处理器
 
-将下面脚本放在自己工程的 `Assets/Editor/DisableSingleChannelForExport.cs`。使用 asmdef 时，该 Editor 程序集需引用 `RimUnity.Editor`。带 `[RimUnityExportProcessor]` 的公开具体类需要公开无参构造，会在每批导出开始时实例化；导出窗口、构建管理器、粒子批处理和脚本入口均会发现它。
+将下面脚本放在自己工程的 `Assets/Editor/DisableSingleChannelForExport.cs`。使用 asmdef 时，该 Editor 程序集需引用 `RimUnity.Editor`。带 `[RimUnityExportProcessor]` 的公开具体类需要公开无参构造，会在每批导出开始时实例化；构建管理器、粒子批处理和脚本入口均会发现它。
 
 ```csharp
 using RimUnity.Editor;
@@ -99,4 +99,4 @@ material.SetFloat("_SingleChannel", 0f);
 
 ## 百科全书
 
-通过 `RimUnity → 百科全书` 或 `Tools → RimUnity → 百科全书` 打开离线手册。说明书按任务重写；原文区保留仓库 README 和中英文文档。搜索同时检查标题、来源路径和全文。维护文档后运行 `Tools/Sync-Manual.ps1`，打包脚本也会同步；`-Check` 只检查同步状态。
+通过 `RimUnity → 百科全书` 打开离线手册。说明书按任务重写；原文区保留仓库 README 和中英文文档。搜索同时检查标题、来源路径和全文。维护文档后运行 `Tools/Sync-Manual.ps1`，打包脚本也会同步；`-Check` 只检查同步状态。

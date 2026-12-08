@@ -11,9 +11,6 @@ namespace RimUnity.Editor
         private string logicalPath = "UI/Menu", description = "", target = "", message = "";
         private string gameRoot = "", shaderTool = "";
 
-        [MenuItem("Tools/RimUnity/导出明文预制体")]
-        private static void Open() => GetWindow<ExportWindow>("RimUnity 导出");
-
         //目标目录选中后记住在本机 EditorPrefs，不进入导出产物。
         private void OnEnable()
         {

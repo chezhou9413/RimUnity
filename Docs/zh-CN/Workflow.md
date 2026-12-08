@@ -59,15 +59,13 @@ dotnet build Source/RimUnity.Spine/RimUnity.Spine.csproj -c Release -p:RimWorldD
 
 ## 3. 单个 Prefab 导出
 
-打开 `Tools → RimUnity → 导出明文预制体`：
+打开 `RimUnity → 明文资源构建管理器`。
 
-1. 选择项目里的 Prefab 资产，不能选择场景实例。
-2. 填写描述和逻辑路径，例如 `Effects/Portal`。
-3. 选择目标内容模组目录。
-4. 自定义 Shader 需要填写 RimWorld 安装目录和 `RimUnity.ShaderTool.exe` 路径。
-5. 点击导出，检查 Unity Console 的错误与降级警告。
+1. 在「构建设置」中配置内容仓库、AB 标签到目标模组的映射、RimWorld 安装目录和 `RimUnity.ShaderTool.exe` 路径。
+2. 将项目里的 Prefab 资产加入相应的 AB 分组，选中后点击「导出选中」。
+3. 检查导出日志和 Unity Console 的错误与降级警告。
 
-工具路径保存于本机 EditorPrefs，不是内容模组需要携带的绝对路径。输出使用 UTF-8 JSON、GLSL、图片和字体等依赖文件。
+例如，AB 分组 `effects` 内的 `Assets/Effects/Portal.prefab` 对应逻辑路径 `Bundles/effects/Assets/Effects/Portal.prefab`。需要自定义逻辑路径时，可通过脚本传入 `ExportRequest.path`。
 
 ## 4. 批量与独立资源导出
 
@@ -92,7 +90,7 @@ PrefabExporter.Export(modDirectory,
 
 `ui = true` 用于独立 UI 材质／Shader 的 GUI 顶点布局；世界材质使用默认 false。一次 `PrefabExporter.Export` 整体成功后才替换 catalog，失败保留旧成功清单；未重新导出的入口仍保留。
 
-批量粒子窗口位于 `Tools → RimUnity → 一键导出项目粒子`，按目录查找带粒子的 Prefab。它逐个提交，所以可能部分成功。自动化可调用：
+批处理按目录查找带粒子的 Prefab 并逐个提交，允许部分成功。可用以下命令运行。
 
 ```powershell
 & 'C:/Unity/Editor/Unity.exe' -batchmode -quit `

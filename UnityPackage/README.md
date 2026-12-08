@@ -14,15 +14,14 @@
 
 ## 导出
 
-1. 打开 `Tools → RimUnity → 导出明文预制体`。
-2. 选择项目中的 Prefab，填写描述与逻辑路径。
-3. 选择内容模组目录，该目录需要有效的 `About/About.xml`。
-4. 自定义 Shader 需要设置 RimWorld 安装目录与 `RimUnity.ShaderTool.exe` 路径。
-5. 导出后，将 `1.7/Data/RimUnity` 中的清单与依赖随内容模组分发。
+1. 打开 `RimUnity → 明文资源构建管理器`。
+2. 在「构建设置」配置内容仓库、AB 标签对应的目标模组、RimWorld 安装目录与 `RimUnity.ShaderTool.exe` 路径。目标模组需要有效的 `About/About.xml`。
+3. 将项目中的 Prefab 加入对应 AB 分组，选中后点击「导出选中」。
+4. 导出后，将 `1.7/Data/RimUnity` 中的清单与依赖随内容模组分发。
 
 导出器解析嵌套 Prefab 和 Variant，并收集材质、纹理、网格、字体、动画及组件引用。失败时保留诊断，不替换上一次成功清单。
 
-批量粒子入口：`Tools → RimUnity → 一键导出项目粒子`。
+批量粒子命令行入口为 `RimUnity.Editor.ParticleBatchExporter.Batch`。
 
 离线说明书：`RimUnity → 百科全书`，支持主题导航、全文搜索及中英文原文阅读。
 

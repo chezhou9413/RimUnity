@@ -66,7 +66,7 @@ var template = AssetLoader.LoadBundleAsset<GameObject>(
     contentMod, "myeffects", "Assets/Effects/Portal.prefab");
 ```
 
-其实际逻辑路径为 `Bundles/myeffects/Assets/Effects/Portal.prefab`。这里使用包名作为路径分组，不读取二进制 AssetBundle，也不能拿未导出的 AB 路径直接调用。批量粒子窗口采用另一种规则：`Assets/Effects/Portal.prefab` 对应 `Particles/Effects/Portal`；以最终 catalog 为准。
+其实际逻辑路径为 `Bundles/myeffects/Assets/Effects/Portal.prefab`。这里使用包名作为路径分组，不读取二进制 AssetBundle，也不能拿未导出的 AB 路径直接调用。粒子批处理采用另一种规则：`Assets/Effects/Portal.prefab` 对应 `Particles/Effects/Portal`；以最终 catalog 为准。
 
 ## 缓存、共享与销毁
 
