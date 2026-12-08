@@ -53,10 +53,22 @@ namespace RimUnity.Editor
                 if (!string.IsNullOrEmpty(selected)) { shaderTool = selected; EditorPrefs.SetString("RimUnity.ShaderTool", shaderTool); }
             }
             using (new EditorGUI.DisabledScope(prefab == null || string.IsNullOrWhiteSpace(target)))
-                if (GUILayout.Button("导出"))
-                    try { PrefabExporter.Export(target, new ExportRequest { prefab = prefab, path = logicalPath, description = description }); message = "导出成功。游戏表现仍需验收。"; }
-                    catch (Exception ex) { message = ex.Message; Debug.LogException(ex); }
+                if (GUILayout.Button("导出")) ExportSelected();
             EditorGUILayout.LabelField(message, EditorStyles.wordWrappedLabel);
+        }
+
+        private void ExportSelected()
+        {
+            try
+            {
+                PrefabExporter.Export(target, new ExportRequest { prefab = prefab, path = logicalPath, description = description });
+                message = "导出成功。游戏表现仍需验收。";
+            }
+            catch (Exception ex)
+            {
+                message = ExportErrorMessage.Format(ex, AssetDatabase.GetAssetPath(prefab));
+                Debug.LogException(ex);
+            }
         }
     }
 }
