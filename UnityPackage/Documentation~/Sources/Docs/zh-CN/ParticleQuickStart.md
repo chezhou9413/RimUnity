@@ -2,7 +2,7 @@
 
 [简体中文](ParticleQuickStart.md) | [English](../en/ParticleQuickStart.md)
 
-在 Unity 使用原生 ParticleSystem 制作 Prefab，通过 RimUnity 的预制体或批量粒子导出窗口写入内容模组。材质、贴图、网格和受支持的 Shader 自动收集；不需要为每个材质手写 ShaderDef。
+在 Unity 使用原生 ParticleSystem 制作 Prefab，通过 RimUnity 构建管理器写入内容模组。材质、贴图、网格和受支持的 Shader 自动收集；不需要为每个材质手写 ShaderDef。
 
 `contentMod` 是资源所属模组的 `Verse.ModContentPack`，`position` 是地图世界坐标。以下示例要求预制体根节点挂有 ParticleSystem，在游戏主线程调用：
 

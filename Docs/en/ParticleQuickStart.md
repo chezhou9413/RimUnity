@@ -2,7 +2,7 @@
 
 [简体中文](../zh-CN/ParticleQuickStart.md) | [English](ParticleQuickStart.md)
 
-Author a prefab with Unity's native ParticleSystem, then export it to a content mod through RimUnity's prefab or batch particle window. Materials, textures, meshes and supported shaders are collected automatically. You do not need to write a ShaderDef for every material.
+Author a prefab with Unity's native ParticleSystem, then export it to a content mod through the RimUnity build manager. Materials, textures, meshes and supported shaders are collected automatically. You do not need to write a ShaderDef for every material.
 
 `contentMod` is the owning mod's `Verse.ModContentPack`, and `position` is a map world position. This example requires a ParticleSystem on the prefab root. Call it on the game main thread:
 

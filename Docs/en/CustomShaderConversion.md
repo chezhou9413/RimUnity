@@ -4,7 +4,7 @@
 
 ## Export from Unity
 
-1. Configure the RimWorld installation and `RimUnity.ShaderTool.exe` paths in the RimUnity export window.
+1. Configure the RimWorld installation and `RimUnity.ShaderTool.exe` paths in the RimUnity build manager settings.
 2. Use the material on a prefab, or export it as a standalone asset.
 3. Use the default configuration for map materials. Set `ExportRequest.ui = true` for standalone materials intended for IMGUI.
 4. Distribute the catalog and all shader, material and texture dependencies with your content mod.

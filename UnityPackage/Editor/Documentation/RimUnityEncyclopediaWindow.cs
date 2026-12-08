@@ -19,7 +19,6 @@ namespace RimUnity.Editor
         private static readonly string[] Sections = { "全部内容", "说明书", "原文·中文", "原文·English", "其他原文" };
 
         [MenuItem("RimUnity/百科全书", priority = 1)]
-        [MenuItem("Tools/RimUnity/百科全书", priority = 1)]
         public static void Open()
         {
             var window = GetWindow<RimUnityEncyclopediaWindow>("RimUnity 百科全书");

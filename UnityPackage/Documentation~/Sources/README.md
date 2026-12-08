@@ -27,7 +27,7 @@ RimUnity 基于 Waylith 提供兼容接口，**不包含、也不另行加载真
 
 1. 在 RimWorld 中安装并启用 Harmony 和 RimUnity。
 2. 在 Unity 2022.3 的 Package Manager 中选择 **Add package from disk**，安装 `UnityPackage/package.json`，也可以安装发布的 UPM TGZ。支持 Built-in 与 URP 14 的指定功能。
-3. 制作 Prefab，通过 `Tools → RimUnity` 导出到内容模组目录。
+3. 制作 Prefab，通过 `RimUnity → 明文资源构建管理器` 导出到内容模组目录。
 4. 游戏侧使用 .NET 10，引用 `RimUnity.Core.dll`、`RimUnity.dll` 和所需游戏程序集。
 
 ```csharp

@@ -59,15 +59,13 @@ The destination is your content mod's root directory, with a valid `About/About.
 
 ## 3. Export a single prefab
 
-Open `Tools → RimUnity → 导出明文预制体` (Export plain-text prefab):
+Open `RimUnity → 明文资源构建管理器` (Plain-text asset build manager).
 
-1. Select a prefab asset in the project, not a scene instance.
-2. Enter a description and logical path, such as `Effects/Portal`.
-3. Select the destination content mod directory.
-4. For custom shaders, set the RimWorld installation and `RimUnity.ShaderTool.exe` paths.
-5. Export and check the Unity Console for errors and warnings about omitted functionality.
+1. In build settings, configure the content repository, AssetBundle label to target mod mappings, the RimWorld installation, and `RimUnity.ShaderTool.exe`.
+2. Add the prefab asset to its AssetBundle group, select it, and click `导出选中` (Export selected).
+3. Check the export log and Unity Console for errors and warnings about omitted functionality.
 
-Local tool paths are stored in EditorPrefs; they are not absolute paths that the content mod must distribute. Output includes UTF-8 JSON, GLSL, images, fonts and other dependency files.
+For example, `Assets/Effects/Portal.prefab` in the `effects` group has the logical path `Bundles/effects/Assets/Effects/Portal.prefab`. Scripts can set a custom path through `ExportRequest.path`.
 
 ## 4. Batch and standalone asset export
 
@@ -92,7 +90,7 @@ PrefabExporter.Export(modDirectory,
 
 `ui = true` selects the GUI vertex layout for standalone UI materials and shaders. World materials use the default `false`. A `PrefabExporter.Export` transaction replaces the catalog only after every entry succeeds. Failure preserves the previous successful catalog. Entries not included in this export remain in the catalog.
 
-Open `Tools → RimUnity → 一键导出项目粒子` (Batch export project particles) to find particle prefabs by folder. This window commits prefabs individually, so a batch can partially succeed. For automation:
+The batch command finds particle prefabs by folder and commits them individually, so a batch can partially succeed.
 
 ```powershell
 & 'C:/Unity/Editor/Unity.exe' -batchmode -quit `

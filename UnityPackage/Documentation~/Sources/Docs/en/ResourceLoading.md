@@ -66,7 +66,7 @@ var template = AssetLoader.LoadBundleAsset<GameObject>(
     contentMod, "myeffects", "Assets/Effects/Portal.prefab");
 ```
 
-The resulting logical path is `Bundles/myeffects/Assets/Effects/Portal.prefab`. Bundle names group plain-text resources; no binary AssetBundle is read. This API cannot load an unexported AssetBundle path. The batch particle window uses a different convention: `Assets/Effects/Portal.prefab` becomes `Particles/Effects/Portal`. Always check the final catalog.
+The resulting logical path is `Bundles/myeffects/Assets/Effects/Portal.prefab`. Bundle names group plain-text resources; no binary AssetBundle is read. This API cannot load an unexported AssetBundle path. The particle batch command uses a different convention: `Assets/Effects/Portal.prefab` becomes `Particles/Effects/Portal`. Always check the final catalog.
 
 ## Caching, sharing and disposal
 

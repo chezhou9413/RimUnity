@@ -14,15 +14,14 @@ Author content with native Unity GameObject, Transform, UGUI, ParticleSystem and
 
 ## Export
 
-1. Open `Tools → RimUnity → 导出明文预制体` (Export plain-text prefab).
-2. Select a prefab asset in the project and enter its description and logical path.
-3. Select a content mod directory with a valid `About/About.xml`.
-4. For custom shaders, configure the RimWorld installation and `RimUnity.ShaderTool.exe` paths.
-5. Distribute the catalog and dependencies under `1.7/Data/RimUnity` with the content mod.
+1. Open `RimUnity → 明文资源构建管理器` (Plain-text asset build manager).
+2. In build settings, configure the content repository, target mod for the AssetBundle label, RimWorld installation and `RimUnity.ShaderTool.exe`. The target mod needs a valid `About/About.xml`.
+3. Add the project prefab to the AssetBundle group, select it, and click `导出选中` (Export selected).
+4. Distribute the catalog and dependencies under `1.7/Data/RimUnity` with the content mod.
 
 The exporter resolves nested prefabs and variants, then collects materials, textures, meshes, fonts, animations and component references. Failures retain diagnostics without replacing the previous successful catalog.
 
-Batch particle menu: `Tools → RimUnity → 一键导出项目粒子` (Batch export project particles).
+The command-line particle batch entry point is `RimUnity.Editor.ParticleBatchExporter.Batch`.
 
 Script entry point: `RimUnity.Editor.PrefabExporter.Export(modDirectory, ExportRequest[])`.
 

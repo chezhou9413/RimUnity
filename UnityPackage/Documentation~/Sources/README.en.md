@@ -27,7 +27,7 @@ Players should extract the standalone ZIP into the game's `Mods` directory. It i
 
 1. Install and enable Harmony and RimUnity in RimWorld.
 2. In Unity 2022.3, use **Add package from disk** in Package Manager to install `UnityPackage/package.json`, or install a released UPM TGZ. Selected features of Built-in and URP 14 projects are supported.
-3. Create a prefab and export it to your content mod through `Tools → RimUnity`.
+3. Create a prefab and export it to your content mod through `RimUnity → 明文资源构建管理器` (Plain-text asset build manager).
 4. Target .NET 10 in your game-side project and reference `RimUnity.Core.dll`, `RimUnity.dll` and the game assemblies you need.
 
 ```csharp

@@ -12,9 +12,6 @@ namespace RimUnity.Editor
         private string folder, target, game, tool, message = "";
         private string Key => "RimUnity.Particles." + Application.dataPath + ".";
 
-        [MenuItem("Tools/RimUnity/一键导出项目粒子")]
-        private static void Open() => GetWindow<ParticleExportWindow>("RimUnity 粒子");
-
         //首次安装可定位随 UPM 提供的离线转换工具。
         private void OnEnable()
         {

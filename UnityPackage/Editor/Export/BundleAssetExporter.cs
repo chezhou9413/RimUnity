@@ -61,7 +61,6 @@ namespace RimUnity.Editor
         }
 
         //选择已有 Mod 目录即可导出项目中所有打包入口。
-        [MenuItem("Tools/RimUnity/导出所有 AB 入口")]
         public static void ExportAll()
         {
             string mod = EditorUtility.OpenFolderPanel("选择目标 Mod（需包含 About/About.xml）", "", "");

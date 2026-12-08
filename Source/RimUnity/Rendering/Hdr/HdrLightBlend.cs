@@ -2,7 +2,7 @@ using Waylith.Rendering;
 
 namespace RimUnity.Rendering;
 
-//把可进光缓冲的混合改成覆盖率累积；其余材质回落给宿主原版绘制。
+//加法线性材质进入光缓冲；深度/模板状态沿用原材质。
 internal static class HdrLightBlend
 {
     internal static bool ShouldCapture(FinalDrawItem draw)
@@ -21,16 +21,11 @@ internal static class HdrLightBlend
         if (!blend.Enabled || blend.ColorOp != BlendOp.Add) return false;
         if (blend.DstColor != BlendFactor.One || blend.SrcColor is not (BlendFactor.One or BlendFactor.SrcAlpha))
             return false;
+        //The light pass shares the host depth/stencil attachment and replaces the
+        //original draw in order. Preserve its writes instead of disabling capture
+        //for ZWrite materials (ShaderLab's default), or dropping those writes.
         var additive = blend with { SrcAlpha = BlendFactor.Zero, DstAlpha = BlendFactor.One, AlphaOp = BlendOp.Add };
-        adapted = state with
-        {
-            Blend = additive,
-            Depth = state.Depth with { Write = false },
-            Stencil = state.Stencil with
-            {
-                WriteMask = 0, PassOp = StencilOp.Keep, FailOp = StencilOp.Keep, DepthFailOp = StencilOp.Keep
-            }
-        };
+        adapted = state with { Blend = additive };
         return true;
     }
 }

@@ -4,7 +4,7 @@ Processors run in the Unity Editor around each exported source asset, including 
 
 ## Automatic discovery
 
-Place this optional script in your own project's `Assets/Editor`. An Editor asmdef needs a reference to `RimUnity.Editor`. Annotated public concrete classes require a public parameterless constructor and are instantiated once per export transaction. The prefab window, build manager and batch export paths discover them automatically.
+Place this optional script in your own project's `Assets/Editor`. An Editor asmdef needs a reference to `RimUnity.Editor`. Annotated public concrete classes require a public parameterless constructor and are instantiated once per export transaction. The build manager and batch export paths discover them automatically.
 
 ```csharp
 using RimUnity.Editor;
@@ -61,4 +61,4 @@ Callbacks are synchronous on the export caller's thread. Invoke exporting on the
 
 ## Offline handbook
 
-Open `RimUnity → 百科全书` or `Tools → RimUnity → 百科全书`. The package contains a topic-based Chinese handbook, the repository READMEs and original Chinese/English documents. Search includes titles, source paths and bodies. Run `Tools/Sync-Manual.ps1` after editing source documents; packaging also synchronizes them. `-Check` verifies without writing.
+Open `RimUnity → 百科全书`. The package contains a topic-based Chinese handbook, the repository READMEs and original Chinese/English documents. Search includes titles, source paths and bodies. Run `Tools/Sync-Manual.ps1` after editing source documents; packaging also synchronizes them. `-Check` verifies without writing.
