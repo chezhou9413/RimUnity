@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory)][string]$Source,
     [Parameter(Mandatory)][string]$ModDirectory
 )
