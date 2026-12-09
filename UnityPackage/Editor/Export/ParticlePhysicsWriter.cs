@@ -3,10 +3,10 @@ using UnityEngine;
 
 namespace RimUnity.Editor
 {
-    //物理模块引用真实导出的碰撞体和平面，不根据名字猜测目标。
+    //物理模块引用真实导出的碰撞体和平面。
     internal static class ParticlePhysicsWriter
     {
-        //高度场按 z*N+x 保存，固定三角划分保留表面与孔洞，不导出原生 PhysX 缓存。
+        //高度场按 z*N+x 保存，固定三角划分保留表面与孔洞。
         internal static void Terrain(TerrainCollider collider, ComponentData data, ValueWriter writer, string path)
         {
             TerrainData terrain = collider.terrainData;

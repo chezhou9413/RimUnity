@@ -74,7 +74,7 @@ namespace RimUnity.Editor
             finally { if (!type.IsValueType) visiting.Remove(value); }
         }
 
-        //继承字段按声明层级枚举，不导出 MonoBehaviour 和引擎私有状态。
+        //继承字段按声明层级枚举。
         internal List<MemberData> Fields(object value, string path, Type stopAt = null)
         {
             var members = new List<MemberData>();
@@ -91,7 +91,7 @@ namespace RimUnity.Editor
             return members;
         }
 
-        //按特性类名跳过显式标记忽略导出的字段（如 #if UNITY_EDITOR 调试字段），不强制业务程序集引用 RimUnity.Authoring。
+        //按特性类名跳过显式标记忽略导出的字段（如 #if UNITY_EDITOR 调试字段）。
         private static bool IsExportIgnored(FieldInfo field)
         {
             foreach (CustomAttributeData attribute in field.GetCustomAttributesData())

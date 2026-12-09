@@ -54,7 +54,7 @@ namespace RimUnity.Editor
                 string input = Path.GetFullPath(source);
                 if (importedSource)
                 {
-                    //使用原导入器已选择管线的明文源码，不自行删除其预处理分支。
+                    //使用原导入器已选择管线的明文源码
                     var importer = AssetImporter.GetAtPath(source);
                     string program = importer.GetType().GetField("shaderSourceCode")?.GetValue(importer) as string;
                     if (string.IsNullOrWhiteSpace(program)) throw new InvalidDataException(path + "：CFXR 导入器没有提供生成源码。");
@@ -105,7 +105,7 @@ namespace RimUnity.Editor
             }
         }
 
-        //Windows 参数中的反斜杠在引号前需要加倍，不能直接拼接源文件路径。
+        //Windows 参数中的反斜杠在引号前需要加倍
         private static string Quote(string value) => "\"" + Regex.Replace(value, @"(\\*)(""|$)", match =>
             match.Groups[1].Value + match.Groups[1].Value + (match.Groups[2].Value == "\"" ? "\\\"" : "")) + "\"";
     }
