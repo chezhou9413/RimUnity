@@ -11,14 +11,12 @@ using UnityEngine;
 
 namespace RimUnity.Editor
 {
-    //调用方将目录内容与其他导出资源一起提交，失败目录不进入成功清单。
     internal sealed class CustomShaderExport
     {
         internal string Id, Directory;
         internal JObject Manifest;
     }
 
-    //只启动离线编译工具，不启动游戏、Unity Player 或场景验证。
     internal static class CustomShaderWriter
     {
         //同一 Shader 在 UI／世界配置或关键字不同的情况下生成独立资源。

@@ -84,7 +84,6 @@ namespace RimUnity.Editor
             if (source.receiveShadows || source.lightProbeUsage != UnityEngine.Rendering.LightProbeUsage.Off
                 || source.reflectionProbeUsage != UnityEngine.Rendering.ReflectionProbeUsage.Off)
                 throw new NotSupportedException(path + "：LineRenderer 光照与探针路径尚未接通。");
-            //该资源勾选了投影，但 AdvancedBeam 没有 ShadowCaster Pass，实际不产生阴影。
             if (source.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly)
                 throw new NotSupportedException(path + "：LineRenderer 的仅阴影模式尚未接通。");
             if (source.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off

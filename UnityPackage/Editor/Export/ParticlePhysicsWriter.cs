@@ -24,7 +24,6 @@ namespace RimUnity.Editor
             void Field(string name, object content) => value.fields.Add(new MemberData { name = name, value = writer.Write(content, path + ".terrainData." + name) });
             Field("heightmapResolution", n); Field("size", terrain.size); Field("heights", heights); Field("holes", surfaces);
             data.members.Add(new MemberData { name = "terrainData", value = value });
-            Debug.LogWarning(path + "：高度场使用固定三角对角线，接触细节可能与 Unity 原生地形碰撞不同。", collider);
         }
         internal static void Write(ParticleSystem system, ComponentData data, ValueWriter writer, string path)
         {

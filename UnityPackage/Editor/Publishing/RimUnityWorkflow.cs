@@ -114,7 +114,7 @@ namespace RimUnity.Editor { public static class RimUnityWorkflow
         var entries = Discover(profile);
         string report = Save(profile, entries, "inventory");
         Debug.Log($"[RimUnity] {entries.Count} 个入口，{entries.Count(e => !e.catalogued)} 个尚未对应当前清单，" +
-            $"{entries.Count(e => e.missingScripts > 0)} 个含缺失脚本。检查报告：{report}。清单存在不代表游戏验收通过。");
+            $"{entries.Count(e => e.missingScripts > 0)} 个含缺失脚本。检查报告：{report}。");
     }
     [InitializeOnLoadMethod]
     private static void AuditAfterInstall()

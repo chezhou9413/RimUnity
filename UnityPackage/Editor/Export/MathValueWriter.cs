@@ -24,7 +24,6 @@ namespace RimUnity.Editor
             return null;
         }
 
-        //原生粒子只保证当前模式的数据有效，不读取未使用的常量或曲线槽。
         private static ValueData Curve(ParticleSystem.MinMaxCurve value, ValueWriter writer, string path)
         {
             switch (value.mode)
@@ -37,7 +36,6 @@ namespace RimUnity.Editor
             }
         }
 
-        //Gradient 模式的常量颜色槽可能含未初始化值，只保留真正参与计算的字段。
         private static ValueData Gradient(ParticleSystem.MinMaxGradient value, ValueWriter writer, string path)
         {
             switch (value.mode)

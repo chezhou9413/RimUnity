@@ -182,8 +182,6 @@ namespace RimUnity.Editor
         internal static bool HasUnsavedChanges(string path)
         {
             var asset = AssetDatabase.LoadMainAssetAtPath(path);
-            //Shader dirtiness also tracks editor/compiler state. Shader text/meta/import changes
-            //are represented by GetAssetDependencyHash; a dirty flag alone is not a source edit.
             return asset != null && !(asset is Shader) && EditorUtility.IsDirty(asset);
         }
 
@@ -306,7 +304,7 @@ namespace RimUnity.Editor
                     if (!visited.Add(id)) yield break;
                     var asset = assets[id];
                     var identity = (JObject)asset.DeepClone();
-                    identity.Remove("file"); //Generation-directory relocation is not a content change.
+                    identity.Remove("file");
                     parts.Add(identity.ToString(Formatting.None));
                     string relative = (string)asset["file"];
                     foreach (var step in FilePart(relative)) yield return step;

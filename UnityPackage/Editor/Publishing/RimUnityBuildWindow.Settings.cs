@@ -64,7 +64,7 @@ namespace RimUnity.Editor
             profile.gameRoot = SettingsPath(new Rect(left, y, innerWidth, 32), "RimWorld 1.7", profile.gameRoot, false, profile.gameRoot); y += 42;
             profile.shaderTool = SettingsPath(new Rect(left, y, innerWidth, 32), "ShaderTool", profile.shaderTool, true, profile.repository); y += 46;
             profile.auditOnReload = GUI.Toggle(new Rect(left, y, innerWidth, 32), profile.auditOnReload, "会话首次载入时自动检查资源", settingsToggle); y += 44;
-            GUI.Label(new Rect(left, y, innerWidth, 60), "AB 标签和手动入口决定发布范围，依赖由导出器自动收集。反射探针开关不会删除材质中的 Cubemap。", inventoryCaption);
+            GUI.Label(new Rect(left, y, innerWidth, 60), "AB 标签和手动入口决定发布范围，依赖由导出器自动收集。", inventoryCaption);
             GUI.EndScrollView();
             //Array edits happen after drawing the current snapshot, avoiding mismatched rows.
             if (remove >= 0) { profile.mappings = profile.mappings.Where((_, index) => index != remove).ToArray(); Repaint(); }

@@ -51,7 +51,7 @@ namespace RimUnity.Editor
             }
             using (new EditorGUI.DisabledScope(prefab == null || string.IsNullOrWhiteSpace(target)))
                 if (GUILayout.Button("导出"))
-                    try { PrefabExporter.Export(target, new ExportRequest { prefab = prefab, path = logicalPath, description = description }); message = "导出成功。游戏表现仍需验收。"; }
+                    try { PrefabExporter.Export(target, new ExportRequest { prefab = prefab, path = logicalPath, description = description }); message = "导出成功。"; }
                     catch (Exception ex) { message = ex.Message; Debug.LogException(ex); }
             EditorGUILayout.LabelField(message, EditorStyles.wordWrappedLabel);
         }

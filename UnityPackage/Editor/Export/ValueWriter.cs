@@ -25,7 +25,6 @@ namespace RimUnity.Editor
         internal ValueData Material(Material material, string path, bool ui, bool cameraUi = false) =>
             material == null ? new ValueData { kind = "null" } : new ValueData { kind = "asset", text = resources.Add(material, path, ui, cameraUi) };
 
-        //错误路径包含层级、组件及字段，调用方不会提交失败产物。
         internal ValueData Write(object value, string path)
         {
             if (value == null || value is Object obj && obj == null) return new ValueData { kind = "null" };

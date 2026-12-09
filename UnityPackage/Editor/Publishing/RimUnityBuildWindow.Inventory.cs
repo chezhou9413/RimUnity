@@ -172,7 +172,7 @@ namespace RimUnity.Editor
             for (int i = 0; i < labels.Length; i++)
             {
                 Rect column = new Rect(starts[i] - 30 - resourcesScroll.x, 0, starts[i + 1] - starts[i], 32);
-                if (GUI.Button(column, new GUIContent(labels[i] + (inventorySort == i ? sortDescending ? " ▾" : " ▴" : ""), i == 5 ? "源文件体积，不代表导出后或运行时内存大小" : labels[i]), inventoryButton))
+                if (GUI.Button(column, new GUIContent(labels[i] + (inventorySort == i ? sortDescending ? " ▾" : " ▴" : "")), inventoryButton))
                 { sortDescending = inventorySort == i && !sortDescending; inventorySort = i; inventoryDirty = true; }
             }
             GUI.EndGroup();
@@ -214,7 +214,7 @@ namespace RimUnity.Editor
             Cell(3, string.IsNullOrEmpty(row.bundle) ? row.Unassigned ? "未归属" : "自动依赖" : row.bundle,
                 "归属：" + (row.bundle ?? "自动") + "\n引用包：" + string.Join("、", row.references));
             Cell(4, string.IsNullOrEmpty(row.mod) ? row.Shared && string.IsNullOrEmpty(row.bundle) ? "自动共享" : "未配置" : Path.GetFileName(row.mod.TrimEnd('/', '\\')), row.mod);
-            Cell(5, EditorUtility.FormatBytes(row.bytes), "源文件：" + row.path + "\n不是导出后大小或内存占用");
+            Cell(5, EditorUtility.FormatBytes(row.bytes), "源文件：" + row.path);
             string status = InventoryIssue(row) ? "需检查" : row.Changed ? "有更改" : "已同步";
             bool issue = InventoryIssue(row);
             Color indicator = issue ? new Color(.94f, .66f, .24f) : row.Shared ? new Color(.39f, .68f, .91f) : new Color(.36f, .72f, .46f);

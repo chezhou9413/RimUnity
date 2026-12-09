@@ -38,7 +38,7 @@ namespace RimUnity.Editor
             tool = EditorGUILayout.TextField("ShaderTool exe", tool);
             if (EditorGUI.EndChangeCheck()) Save();
             if (GUILayout.Button("选择目标 Mod")) { string selected = EditorUtility.OpenFolderPanel("选择含 About/About.xml 的 Mod", target, ""); if (selected.Length > 0) { target = selected; Save(); } }
-            EditorGUILayout.HelpBox("展开目录内所有粒子 Prefab（含嵌套与 Variant）。成功项进入游戏清单，失败项保留旧产物并写入报告。导出通过仍需游戏验收。", MessageType.Info);
+            EditorGUILayout.HelpBox("展开目录内所有粒子 Prefab（含嵌套与 Variant）。成功项进入游戏清单，失败项保留旧产物并写入报告。", MessageType.Info);
             using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(target)))
                 if (GUILayout.Button("一键导出所有粒子", GUILayout.Height(36)))
                     try
