@@ -44,7 +44,7 @@ Enable the Steam version of **Dubs Performance Analyzer** and RimUnity in RimWor
 
 `RimUnityHDR快照细项` measures draw filtering, binding refresh, command copying and workspace recycling. `RimUnityHDR与后处理录制` measures CPU time spent recording rendering commands. Parent timings include their children. Keep the per-draw HDR and per-particle captures short to limit sampling overhead.
 
-The standalone package includes `Analyzer.xml` at the mod root. For embedded-only profiling, enable the **RimUnity DPA Profiles** developer mod. It registers the profiles after the runtime is loaded. DPA skips methods absent from the loaded RimUnity version. [Build the developer mod](Tools/DpaProfilerMod/README.md)
+The standalone package includes `Analyzer.xml` at the mod root. For embedded-only profiling, enable the **RimUnity DPA Profiles** developer mod. It registers the profiles after the runtime is loaded. DPA skips methods absent from the loaded RimUnity version. For build instructions, see `Tools/DpaProfilerMod/README.md` in the source repository.
 
 ## Build from source
 

@@ -87,7 +87,6 @@ namespace RimUnity.Editor
             }
             data.members.Add(new MemberData { name = "shape", value = value });
         }
-        //启用模块的空槽保留原参数与位置，并明确说明它不会触发发射。
         private static void WriteSubEmitters(ParticleSystem system, ComponentData data, ValueWriter writer, string path)
         {
             var m = system.subEmitters;
@@ -139,7 +138,6 @@ namespace RimUnity.Editor
                 new MemberData { name = "enabled", value = writer.Write(m.enabled, path) }, new MemberData { name = "streams", value = streams } } } });
         }
 
-        //尚未执行的设置必须明确报错，近似实现向作者给出可见提示。
         private static void Validate(ParticleSystem s, string path)
         {
             void Reject(bool condition, string feature) { if (condition) throw new NotSupportedException(path + "：尚未接通 " + feature); }

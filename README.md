@@ -44,7 +44,7 @@ instance.transform.position = new RimUnity.Vector3(x, y, z);
 
 `RimUnityHDR快照细项` 可查看绘制筛选、材质绑定刷新、命令复制和工作区回收。`RimUnityHDR与后处理录制` 统计录制渲染指令的 CPU 时间。父方法耗时已包含子方法。`RimUnityHDR快照细项` 和 `RimUnity逐粒子细项` 可能增加测量开销，适合短时间采样。
 
-独立模组包会将 `Analyzer.xml` 放在模组根目录。仅使用内置运行时的模组列表需要启用开发用模组 **RimUnity DPA Profiles**，由它在运行时载入后注册采样项。DPA 会跳过当前 RimUnity 版本没有的方法，因此不同版本显示的采样项会有差异。 [内置运行时的采样模组构建方法](Tools/DpaProfilerMod/README.md)
+独立模组包会将 `Analyzer.xml` 放在模组根目录。仅使用内置运行时的模组列表需要启用开发用模组 **RimUnity DPA Profiles**，由它在运行时载入后注册采样项。DPA 会跳过当前 RimUnity 版本没有的方法，因此不同版本显示的采样项会有差异。构建方法见源码仓库中的 `Tools/DpaProfilerMod/README.md`。
 
 ## 从源码构建
 

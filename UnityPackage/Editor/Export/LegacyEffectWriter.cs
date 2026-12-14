@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RimUnity.Editor
 {
-    //Legacy 动画与拖尾使用明确的组件数据，不把宿主同名空接口当成已完成转换。
+    //Legacy 动画与拖尾使用明确的组件数据。
     internal static class LegacyEffectWriter
     {
         internal static void Animation(UnityEngine.Animation source, ComponentData data, ValueWriter writer, string path)
@@ -70,7 +70,7 @@ namespace RimUnity.Editor
                 data.members.Add(writer.Property(source, name, path));
         }
 
-        //LineLaser 的两个本地点、逐段 UV 和渐变原样保存，不转换为有寿命的轨迹。
+        //LineLaser 的两个本地点、逐段 UV 和渐变原样保存
         internal static void Line(UnityEngine.LineRenderer source, ComponentData data, ValueWriter writer, string path)
         {
             if (source.loop) throw new NotSupportedException(path + "：LineRenderer 闭合接缝尚未接通。");
@@ -84,7 +84,6 @@ namespace RimUnity.Editor
             if (source.receiveShadows || source.lightProbeUsage != UnityEngine.Rendering.LightProbeUsage.Off
                 || source.reflectionProbeUsage != UnityEngine.Rendering.ReflectionProbeUsage.Off)
                 throw new NotSupportedException(path + "：LineRenderer 光照与探针路径尚未接通。");
-            //该资源勾选了投影，但 AdvancedBeam 没有 ShadowCaster Pass，实际不产生阴影。
             if (source.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly)
                 throw new NotSupportedException(path + "：LineRenderer 的仅阴影模式尚未接通。");
             if (source.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off

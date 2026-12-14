@@ -11,14 +11,12 @@ using UnityEngine;
 
 namespace RimUnity.Editor
 {
-    //调用方将目录内容与其他导出资源一起提交，失败目录不进入成功清单。
     internal sealed class CustomShaderExport
     {
         internal string Id, Directory;
         internal JObject Manifest;
     }
 
-    //只启动离线编译工具，不启动游戏、Unity Player 或场景验证。
     internal static class CustomShaderWriter
     {
         //同一 Shader 在 UI／世界配置或关键字不同的情况下生成独立资源。
@@ -56,7 +54,7 @@ namespace RimUnity.Editor
                 string input = Path.GetFullPath(source);
                 if (importedSource)
                 {
-                    //使用原导入器已选择管线的明文源码，不自行删除其预处理分支。
+                    //使用原导入器已选择管线的明文源码
                     var importer = AssetImporter.GetAtPath(source);
                     string program = importer.GetType().GetField("shaderSourceCode")?.GetValue(importer) as string;
                     if (string.IsNullOrWhiteSpace(program)) throw new InvalidDataException(path + "：CFXR 导入器没有提供生成源码。");
@@ -107,7 +105,7 @@ namespace RimUnity.Editor
             }
         }
 
-        //Windows 参数中的反斜杠在引号前需要加倍，不能直接拼接源文件路径。
+        //Windows 参数中的反斜杠在引号前需要加倍
         private static string Quote(string value) => "\"" + Regex.Replace(value, @"(\\*)(""|$)", match =>
             match.Groups[1].Value + match.Groups[1].Value + (match.Groups[2].Value == "\"" ? "\\\"" : "")) + "\"";
     }

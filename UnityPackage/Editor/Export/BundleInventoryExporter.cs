@@ -21,7 +21,6 @@ namespace RimUnity.Editor
             if (args.Contains("-rimUnityPrefabList")) ParticleBatchExporter.Batch();
         }
 
-        //仅读取导入后的资源，不生成 AB，也不调用原工程的部署脚本。
         public static void Write(string file)
         {
             var bundles = new List<BundleEntry>();
@@ -66,7 +65,6 @@ namespace RimUnity.Editor
             Debug.Log("[RimUnity] AB 适配范围：" + bundles.Count + " 个包，" + assets.Count + " 个入口／依赖路径，" + materials.Count + " 个材质。清单：" + file);
         }
 
-        //依赖中的 MonoScript 是类型引用，不表示 AB 携带可执行脚本程序集。
         [Serializable] private sealed class BundleReport
         {
             public string unityVersion;

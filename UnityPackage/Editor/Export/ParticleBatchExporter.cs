@@ -75,7 +75,6 @@ namespace RimUnity.Editor
         }
     }
 
-    //导出状态与游戏验收分离，失败项不能被算作可播放资源。
     public sealed class ParticleExportResult
     {
         public string prefab, error;

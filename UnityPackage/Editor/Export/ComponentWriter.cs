@@ -129,9 +129,6 @@ namespace RimUnity.Editor
             {
                 foreach (string name in names)
                 {
-                    //False is the runtime default. Older standalone runtimes do not
-                    //expose this property, so do not require it for default assets.
-                    //Keep explicit retention: silently dropping true changes semantics.
                     if (component is Animator animator && name == "keepAnimatorStateOnDisable" && !animator.keepAnimatorStateOnDisable)
                         continue;
                     if (name == "padding" && component is LayoutGroup)
@@ -181,7 +178,6 @@ namespace RimUnity.Editor
             return type;
         }
 
-        //当前还未接通的非默认设置必须阻止导出，不能降级后假报成功。
         private static void Validate(Component component, string path, bool root, bool cameraUi)
         {
             if (component is TMPro.TMP_InputField input) TmpInputWriter.Validate(input, path);

@@ -91,7 +91,6 @@ namespace RimUnity.Editor
         }
     }
 
-    //导出状态不代表游戏播放或 Shader 画面已经验收。
     [Serializable]
     public sealed class BundleAssetResult
     {
