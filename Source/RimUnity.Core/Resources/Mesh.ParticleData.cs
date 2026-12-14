@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using Simd = System.Numerics.Vector;
+using SimdVector3 = System.Numerics.Vector3;
 
 namespace RimUnity;
 
@@ -45,8 +48,10 @@ public sealed partial class Mesh
                 || singleRange && activeSubmeshes != 1))
                 throw new InvalidOperationException("只能追加到相同布局的粒子几何。");
             if (indices.Count % 3 != 0) throw new ArgumentException("粒子三角形索引数量必须是三的倍数。", nameof(indices));
-            foreach (int index in CollectionsMarshal.AsSpan(indices)) if ((uint)index >= count) throw new ArgumentOutOfRangeException(nameof(indices));
+            ValidateParticleIndices(CollectionsMarshal.AsSpan(indices), count);
             if (count == 0) return;
+            // After validation, every rebased index is below this checked vertex count.
+            _ = checked(offset + count);
         }
         bool emptyRange;
 #if RIMUNITY_PARTICLE_ANALYSIS
@@ -93,8 +98,7 @@ public sealed partial class Mesh
             // The source is validated above; fill only the newly owned destination slice.
             CollectionsMarshal.SetCount(triangles, end);
             var targetIndices = CollectionsMarshal.AsSpan(triangles).Slice(start, indices.Count);
-            var sourceIndices = CollectionsMarshal.AsSpan(indices);
-            for (int i = 0; i < sourceIndices.Length; i++) targetIndices[i] = checked(sourceIndices[i] + offset);
+            RebaseParticleIndices(CollectionsMarshal.AsSpan(indices), targetIndices, offset);
         }
 #if RIMUNITY_PARTICLE_ANALYSIS
         using (ParticleMeshProbe.Measure(ParticleMeshStage.Bounds))
@@ -102,9 +106,7 @@ public sealed partial class Mesh
         {
             if (packed != null)
             {
-                var source = CollectionsMarshal.AsSpan(packed);
-                min = max = source[0].Position;
-                foreach (ref readonly var vertex in source) { min = Vector3.Min(min, vertex.Position); max = Vector3.Max(max, vertex.Position); }
+                (min, max) = PackedParticleBounds(CollectionsMarshal.AsSpan(packed));
             }
             else if (!boundsCalculated)
             {
@@ -119,5 +121,65 @@ public sealed partial class Mesh
             min = emptyRange ? min : Vector3.Min(range.min, min); max = emptyRange ? max : Vector3.Max(range.max, max);
             range.SetMinMax(min, max); particleSubmeshBounds[submesh] = range; particleBoundsValid = true;
         }
+    }
+
+    private static (Vector3 Min, Vector3 Max) PackedParticleBounds(ReadOnlySpan<ParticleVertex> vertices)
+    {
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var min = Vector3.ToNumerics(vertices[0].Position);
+            var max = min;
+            for (int i = 1; i < vertices.Length; i++)
+            {
+                var position = Vector3.ToNumerics(vertices[i].Position);
+                min = SimdVector3.Min(min, position);
+                max = SimdVector3.Max(max, position);
+            }
+            if (!float.IsNaN(min.X) && !float.IsNaN(min.Y) && !float.IsNaN(min.Z))
+                return (Vector3.FromNumerics(min), Vector3.FromNumerics(max));
+        }
+
+        // Keep scalar reduction without SIMD, and preserve operand order for NaN payloads.
+        Vector3 scalarMin = vertices[0].Position, scalarMax = scalarMin;
+        foreach (ref readonly var vertex in vertices)
+        {
+            scalarMin = Vector3.Min(scalarMin, vertex.Position);
+            scalarMax = Vector3.Max(scalarMax, vertex.Position);
+        }
+        return (scalarMin, scalarMax);
+    }
+
+    private static void ValidateParticleIndices(ReadOnlySpan<int> indices, int count)
+    {
+        if (Simd.IsHardwareAccelerated && indices.Length >= System.Numerics.Vector<int>.Count)
+        {
+            var limit = new System.Numerics.Vector<uint>((uint)count);
+            var vectors = MemoryMarshal.Cast<int, System.Numerics.Vector<uint>>(indices);
+            foreach (var vector in vectors)
+                if (Simd.GreaterThanOrEqualAny(vector, limit)) throw new ArgumentOutOfRangeException(nameof(indices));
+            indices = indices.Slice(vectors.Length * System.Numerics.Vector<uint>.Count);
+        }
+        foreach (int index in indices)
+            if ((uint)index >= count) throw new ArgumentOutOfRangeException(nameof(indices));
+    }
+
+    private static void RebaseParticleIndices(ReadOnlySpan<int> source, Span<int> target, int offset)
+    {
+        if (offset == 0)
+        {
+            source.CopyTo(target);
+            return;
+        }
+        if (Simd.IsHardwareAccelerated && source.Length >= System.Numerics.Vector<int>.Count)
+        {
+            var add = new System.Numerics.Vector<int>(offset);
+            var input = MemoryMarshal.Cast<int, System.Numerics.Vector<int>>(source);
+            var output = MemoryMarshal.Cast<int, System.Numerics.Vector<int>>(target);
+            for (int i = 0; i < input.Length; i++) output[i] = input[i] + add;
+            int processed = input.Length * System.Numerics.Vector<int>.Count;
+            source = source.Slice(processed);
+            target = target.Slice(processed);
+        }
+        for (int i = 0; i < source.Length; i++) target[i] = source[i] + offset;
     }
 }

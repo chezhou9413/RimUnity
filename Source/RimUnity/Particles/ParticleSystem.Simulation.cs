@@ -4,7 +4,22 @@ namespace RimUnity;
 //模块求值仅使用当前实例状态和粒子种子。
 public sealed partial class ParticleSystem
 {
-    private void Integrate(ref Particle p, float dt)
+    private static void IntegrateGravityOnly(ref Particle p, float dt, Vector3 gravity)
+    {
+#if RIMUNITY_PARTICLE_ANALYSIS
+        using var particleDetailScope = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.Integrate);
+        Diagnostics.LabParticleDetail.Work(Diagnostics.ParticleDetailWork.Integrations, 1);
+#endif
+        // Keep the same zero-vector additions and subtraction as Integrate.
+        // Signed zeros and nonfinite input retain their existing behavior.
+        p.velocity += (gravity + Vector3.zero) * dt;
+        Vector3 velocity = p.velocity + Vector3.zero;
+        p.moduleVelocity = velocity - p.velocity;
+        p.position += velocity * dt;
+        p.rotation3D += p.angularVelocity3D * dt;
+    }
+
+    private void Integrate(ref Particle p, float dt, Vector3? systemGravity)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var particleDetailScope = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.Integrate);
@@ -15,8 +30,8 @@ public sealed partial class ParticleSystem
         Diagnostics.LabParticleDetail.Work(Diagnostics.ParticleDetailWork.Integrations, 1);
 #endif
         float age = Age(p), r = Random(p.randomSeed, 20);
-        Vector3 force = new(0, -9.81f * main.gravityModifier.Evaluate(age, r), 0);
-        force = ConvertSpace(force, ParticleSystemSimulationSpace.World, p.eventSpace);
+        Vector3 force = systemGravity ?? ConvertSpace(new Vector3(0, -9.81f * main.gravityModifier.Evaluate(age, r), 0),
+            ParticleSystemSimulationSpace.World, p.eventSpace);
         if (forceOverLifetime.enabled)
         {
 #if RIMUNITY_PARTICLE_ANALYSIS

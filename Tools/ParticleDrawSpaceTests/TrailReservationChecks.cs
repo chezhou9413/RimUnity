@@ -101,8 +101,60 @@ internal static partial class Program
         Console.WriteLine("PASS same-frame particle birth/death: both dieWithParticles settings and simple/general streams match baseline.");
     }
 
+    private static void CheckAgedTrails(Rig old, Rig current)
+    {
+        Check(old.AgedTrailSnapshot().SequenceEqual(current.AgedTrailSnapshot()), "mixed-lifetime trail aging differs");
+        Console.WriteLine("PASS mixed-lifetime trail aging: ordered survivors, exact remaining lifetime, pool return and reuse.");
+    }
+
     private sealed partial class Rig
     {
+        internal List<int> AgedTrailSnapshot()
+        {
+            var states = (IDictionary)Get(System, "trailStates");
+            ps.GetMethod("ClearTrails", Flags).Invoke(System, null);
+            var lifetimes = new[] { .6f, .1f, float.PositiveInfinity, .2f, float.NaN, .4f, -.03f };
+            for (ulong id = 1; id <= 2; id++)
+            {
+                var state = Trail(lifetimes.Length, "Stretch", false, 1, 1);
+                var points = (IList)Get(state, "points");
+                for (int i = 0; i < points.Count; i++)
+                {
+                    var point = points[i];
+                    Set(point, "remaining", id == 1 ? lifetimes[i] : .1f);
+                    points[i] = point;
+                }
+                Set(state, "dead", id == 2);
+                states.Add(id, state);
+            }
+
+            object expired = states[2UL];
+            var age = ps.GetMethod("AgeTrails", Flags);
+            var snapshot = new List<int>();
+            foreach (float dt in new[] { .2f, .2f, .2f, .2f })
+            {
+                age.Invoke(System, new object[] { dt });
+                Check(states.Count == 1 && states.Contains(1UL), "fully expired dead trail must leave active state");
+                var points = (IList)Get(states[1UL], "points");
+                snapshot.Add(points.Count);
+                foreach (var point in points)
+                {
+                    snapshot.Add(BitConverter.SingleToInt32Bits((float)Get(point, "remaining")));
+                    var position = (Vector3)Get(point, "position");
+                    snapshot.Add(BitConverter.SingleToInt32Bits(position.x));
+                    snapshot.Add(BitConverter.SingleToInt32Bits(position.y));
+                    snapshot.Add(BitConverter.SingleToInt32Bits(position.z));
+                    snapshot.Add(BitConverter.SingleToInt32Bits((float)Get(point, "distance")));
+                }
+            }
+            var idle = (IEnumerable)Get(System, "idleTrails");
+            Check(idle.Cast<object>().Any(trail => ReferenceEquals(trail, expired)), "expired trail did not return to the pool");
+            var rented = ps.GetMethod("RentTrail", Flags).Invoke(System, null);
+            Check(ReferenceEquals(rented, expired), "pool did not reuse the returned trail");
+            Check(((IList)Get(rented, "points")).Count == 0 && !(bool)Get(rented, "dead"), "reused trail retained expired state");
+            return snapshot;
+        }
+
         internal Dictionary<string, object[]> ShortLivedTrailChannels(bool dieWithParticle, string[] layout)
         {
             Configure("World", "Hierarchy", "Billboard", "View", 1, 1); Streams(layout);
