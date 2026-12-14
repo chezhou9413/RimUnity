@@ -1,6 +1,8 @@
 // Deterministic CPU fixture; no claim about driver/GPU behavior or shader validation.
 namespace RimUnity
 {
+    internal struct Color { }
+    internal struct Vector2 { }
     internal struct Vector3 { }
     internal struct Vector4 { }
     internal struct Color32 { }
@@ -65,6 +67,9 @@ namespace RimUnity
         internal static bool FailAppend;
         internal void MarkDynamic() { }
         internal void Clear() { vertexCount = 0; Indices.Clear(); Submeshes.Clear(); }
+        internal void AppendStripGeometry(List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents,
+            List<Color> colors, List<Vector2> uv, List<int> indices, int submesh)
+            => AppendParticleGeometry(vertices, normals, tangents, null, null, null, null, indices, submesh);
         internal void AppendParticleGeometry(List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents,
             List<Color32> colors, List<Vector4> uv0, List<Vector4> uv1, List<Vector4> uv2, List<int> indices, int submesh, List<ParticleVertex> packed = null)
         {

@@ -60,14 +60,7 @@ public sealed partial class Mesh
         {
             // The existing overload collapses an empty mesh's predeclared submeshes to one.
             if (singleRange && activeSubmeshes > 1) subMeshCount = 1;
-            if (!particleBoundsValid)
-            {
-                particleSubmeshBounds.Clear();
-                for (int i = 0; i < activeSubmeshes; i++) particleSubmeshBounds.Add(meshBounds);
-            }
-            bool newRange = submesh == activeSubmeshes;
-            if (newRange) { subMeshCount = submesh + 1; particleSubmeshBounds.Add(default); }
-            emptyRange = offset == 0 || newRange || submeshes[submesh].Count == 0;
+            emptyRange = PrepareRange(submesh, offset);
         }
         Vector3 min = default, max = default;
         bool boundsCalculated = false;
@@ -92,13 +85,7 @@ public sealed partial class Mesh
         using (ParticleMeshProbe.Measure(ParticleMeshStage.CopyIndices))
 #endif
         {
-            var triangles = submeshes[submesh];
-            int start = triangles.Count, end = checked(start + indices.Count);
-            triangles.EnsureCapacity(end);
-            // The source is validated above; fill only the newly owned destination slice.
-            CollectionsMarshal.SetCount(triangles, end);
-            var targetIndices = CollectionsMarshal.AsSpan(triangles).Slice(start, indices.Count);
-            RebaseParticleIndices(CollectionsMarshal.AsSpan(indices), targetIndices, offset);
+            AppendRangeIndices(submesh, indices, offset);
         }
 #if RIMUNITY_PARTICLE_ANALYSIS
         using (ParticleMeshProbe.Measure(ParticleMeshStage.Bounds))
@@ -114,13 +101,75 @@ public sealed partial class Mesh
                 min = max = source[0];
                 foreach (var vertex in source) { min = Vector3.Min(min, vertex); max = Vector3.Max(max, vertex); }
             }
-            Vector3 globalMin = offset == 0 ? min : Vector3.Min(meshBounds.min, min);
-            Vector3 globalMax = offset == 0 ? max : Vector3.Max(meshBounds.max, max);
-            meshBounds.SetMinMax(globalMin, globalMax); dirty = true;
-            Bounds range = particleSubmeshBounds[submesh];
-            min = emptyRange ? min : Vector3.Min(range.min, min); max = emptyRange ? max : Vector3.Max(range.max, max);
-            range.SetMinMax(min, max); particleSubmeshBounds[submesh] = range; particleBoundsValid = true;
+            ExtendRangeBounds(submesh, offset, emptyRange, min, max);
         }
+    }
+
+    internal void AppendStripGeometry(List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents,
+        List<Color> colors, List<Vector2> uv, List<int> indices, int submesh)
+    {
+        Runtime.NativeRuntime.AssertThread();
+        int count = vertices.Count, offset = vertexCount;
+        if (submesh < 0 || submesh > activeSubmeshes) throw new ArgumentOutOfRangeException(nameof(submesh));
+        if (colors.Count != count || uv.Count != count || (normals == null) != (tangents == null)
+            || normals != null && (normals.Count != count || tangents.Count != count) || indices.Count % 3 != 0)
+            throw new ArgumentException("Invalid strip geometry.");
+        if (offset != 0 && (positions.Count != offset || colorData.Count != offset || texcoords[0]?.Count != offset
+            || texcoords[1]?.Count > 0 || normalData.Count != (normals == null ? 0 : offset) || tangentData.Count != normalData.Count))
+            throw new InvalidOperationException("Incompatible strip page layout.");
+        ValidateParticleIndices(CollectionsMarshal.AsSpan(indices), count);
+        if (count == 0) return;
+        int end = checked(offset + count);
+        bool emptyRange = PrepareRange(submesh, offset);
+        positions.AddRange(vertices);
+        if (normals != null) { normalData.AddRange(normals); tangentData.AddRange(tangents); }
+        // Match SetColors and SetUVs without allocating intermediate channel lists.
+        var output = texcoords[0] ??= new();
+        output.EnsureCapacity(end);
+        colorData.EnsureCapacity(end);
+        Vector3 min = vertices[0], max = min;
+        for (int i = 0; i < count; i++)
+        {
+            colorData.Add(colors[i]);
+            output.Add(new(uv[i].x, uv[i].y));
+            min = Vector3.Min(min, vertices[i]);
+            max = Vector3.Max(max, vertices[i]);
+        }
+        AppendRangeIndices(submesh, indices, offset);
+        ExtendRangeBounds(submesh, offset, emptyRange, min, max);
+    }
+
+    private bool PrepareRange(int submesh, int offset)
+    {
+        if (!particleBoundsValid)
+        {
+            particleSubmeshBounds.Clear();
+            for (int i = 0; i < activeSubmeshes; i++) particleSubmeshBounds.Add(meshBounds);
+        }
+        bool newRange = submesh == activeSubmeshes;
+        if (newRange) { subMeshCount = submesh + 1; particleSubmeshBounds.Add(default); }
+        return offset == 0 || newRange || submeshes[submesh].Count == 0;
+    }
+
+    private void AppendRangeIndices(int submesh, List<int> indices, int offset)
+    {
+        var triangles = submeshes[submesh];
+        int start = triangles.Count, end = checked(start + indices.Count);
+        triangles.EnsureCapacity(end);
+        // The source is validated above; fill only the newly owned destination slice.
+        CollectionsMarshal.SetCount(triangles, end);
+        var targetIndices = CollectionsMarshal.AsSpan(triangles).Slice(start, indices.Count);
+        RebaseParticleIndices(CollectionsMarshal.AsSpan(indices), targetIndices, offset);
+    }
+
+    private void ExtendRangeBounds(int submesh, int offset, bool emptyRange, Vector3 min, Vector3 max)
+    {
+        Vector3 globalMin = offset == 0 ? min : Vector3.Min(meshBounds.min, min);
+        Vector3 globalMax = offset == 0 ? max : Vector3.Max(meshBounds.max, max);
+        meshBounds.SetMinMax(globalMin, globalMax); dirty = true;
+        Bounds range = particleSubmeshBounds[submesh];
+        min = emptyRange ? min : Vector3.Min(range.min, min); max = emptyRange ? max : Vector3.Max(range.max, max);
+        range.SetMinMax(min, max); particleSubmeshBounds[submesh] = range; particleBoundsValid = true;
     }
 
     private static (Vector3 Min, Vector3 Max) PackedParticleBounds(ReadOnlySpan<ParticleVertex> vertices)

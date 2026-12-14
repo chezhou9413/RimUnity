@@ -19,7 +19,6 @@ public sealed partial class TrailRenderer : MonoBehaviour
     public Material sharedMaterial { get => sharedMaterials.Length > 0 ? sharedMaterials[0] : null; set => sharedMaterials = new[] { value }; }
     private readonly List<Material> ownedMaterials = new();
     private readonly List<TrailPoint> points = new();
-    private readonly List<TrailPoint> visible = new();
     private readonly BridgeTime clock = new();
     private float elapsed, emittedDistance;
     private bool hadPoints;
@@ -60,9 +59,8 @@ public sealed partial class TrailRenderer : MonoBehaviour
     }
 
     //保留末端尚未达到采样距离的活动点，避免轨迹头部落后于 Transform。
-    private void VisiblePoints()
+    private void VisiblePoints(List<TrailPoint> visible)
     {
-        visible.Clear();
         if (points.Count == 0) return;
         Vector3 head = transform.position;
         if (emitting && (head - points[^1].position).sqrMagnitude > 1e-12f)
@@ -79,7 +77,7 @@ public sealed partial class TrailRenderer : MonoBehaviour
         }
     }
 
-    public void Clear() { points.Clear(); visible.Clear(); emittedDistance = 0; hadPoints = false; }
+    public void Clear() { points.Clear(); emittedDistance = 0; hadPoints = false; }
     public void AddPosition(Vector3 value)
     {
         if (points.Count > 0) emittedDistance += Vector3.Distance(points[^1].position, value);
