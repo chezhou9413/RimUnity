@@ -108,8 +108,24 @@ Console.WriteLine($"PASS: {triangles} camera-facing strip/corner/cap triangles i
 // Refraction copies scene color; it must not contribute that background as emission to Bloom.
 AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(game,"RimWorld.dll"));
 var waylith=AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(game,"Waylith.dll"));
-waylith.GetType("Waylith.Rendering.ShaderSourceLoader",true).GetMethod("RegisterShaderSourceDirectory")
-    .Invoke(null,new object[]{Path.Combine(game,"Rendering/Shaders")});
+var loader = waylith.GetType("Waylith.Rendering.ShaderSourceLoader", true);
+foreach (string directory in new[] {"Rendering/Shaders", "Data/Core/Shaders", "Data/Core/Shaders/Map"})
+    loader.GetMethod("RegisterShaderSourceDirectory").Invoke(null, new object[]{Path.Combine(game, directory)});
+var batchShaders = assembly.GetType("RimUnity.Rendering.ParticleBatchShaders", true);
+var verified = batchShaders.GetMethod("VerifiedInstanceProgram", BindingFlags.NonPublic | BindingFlags.Static);
+string Source(string file) => (string)loader.GetMethod("ReadShaderSource", new[]{typeof(string)}).Invoke(null, new object[]{file});
+bool Verified(string key, string vertex, string fragment) => (bool)verified.Invoke(null, new object[]{key, vertex, fragment});
+foreach (string key in new[] { "MoteGlow", "Mote", "Transparent" })
+{
+    string vertex = Source(key == "Transparent" ? "Transparent.vert.glsl" : "Mote.vert.glsl");
+    string fragment = Source(key + ".frag.glsl");
+    if (!Verified(key, vertex.ReplaceLineEndings("\n"), fragment.ReplaceLineEndings("\r\n")))
+        throw new Exception($"Review updated {key} shaders before enabling the instancing exception.");
+    if (Verified("Other", vertex, fragment) || Verified(key, vertex + "\nint id = gl_VertexIndex;", fragment)
+        || Verified(key, vertex, fragment + "\nint id = gl_PrimitiveID;"))
+        throw new Exception($"Unexpected instancing exception for altered {key} program.");
+}
+Console.WriteLine("PASS: audited MoteGlow, Mote and Transparent programs match, changed sources and unknown keys rejected.");
 var shaderType=waylith.GetType("Waylith.Rendering.Shader",true);
 var bindingType=waylith.GetType("Waylith.Rendering.MaterialBinding",true);
 var drawType=waylith.GetType("Waylith.Rendering.FinalDrawItem",true);

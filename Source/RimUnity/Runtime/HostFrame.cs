@@ -33,6 +33,7 @@ internal static class HostFrame
         application.OnUpdate += UpdateFallback;
         application.FrameEnqueued += FinishFrame;
         application.BeforeGraphicsShutdown += Shutdown;
+        Rendering.ParticleBatchShaders.RegisterCoreEffects();
         RenderPipeline.RenderPipelineManager.Install(application);
         Rendering.LoadingWarmup.Install(application);
         lastGame = Current.Game;
