@@ -9,12 +9,17 @@ namespace RimUnity.Assets;
 //预制体和独立资源共用同一清单缓存，避免材质与依赖重复创建。
 public static partial class AssetLoader
 {
+    private static readonly object s_cacheLock = new();
     private static readonly Dictionary<string, AssetCatalog> Catalogs = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, ICatalogStore> s_stores = new(StringComparer.OrdinalIgnoreCase);
 
     //场景结束后释放模板间接持有的显存，下一次使用时从磁盘恢复。
     internal static void EvictTextures()
     {
-        foreach (var catalog in Catalogs.Values) catalog.EvictTextures();
+        lock (s_cacheLock)
+        {
+            foreach (var catalog in Catalogs.Values) catalog.EvictTextures();
+        }
     }
 
     //列出本模组指定资源类型的公开路径，供内容侧建立明确且无歧义的索引。
@@ -52,9 +57,29 @@ public static partial class AssetLoader
     //各加载入口共用进程生命周期的只读清单与资源模板。
     internal static AssetCatalog GetCatalog(string dataDirectory)
     {
-        string root = Path.GetFullPath(dataDirectory);
-        if (!Catalogs.TryGetValue(root, out AssetCatalog catalog)) Catalogs.Add(root, catalog = new AssetCatalog(root, ResolveOwner));
-        return catalog;
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
+        lock (s_cacheLock)
+        {
+            if (Catalogs.TryGetValue(root, out AssetCatalog catalog)) return catalog;
+            s_stores.TryGetValue(root, out ICatalogStore borrowed);
+            catalog = new AssetCatalog(root, borrowed, resolveShared: true);
+            Catalogs.Add(root, catalog);
+            return catalog;
+        }
+    }
+
+    //跨模组读取可先于所属模组的清单加载；此时由缓存持有存储，清单只借用。
+    internal static ICatalogStore GetSharedStore(string owner)
+    {
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(ResolveOwner(owner)));
+        lock (s_cacheLock)
+        {
+            if (Catalogs.TryGetValue(root, out AssetCatalog catalog)) return catalog.Store;
+            if (s_stores.TryGetValue(root, out ICatalogStore store)) return store;
+            store = ICatalogStore.Open(root);
+            s_stores.Add(root, store);
+            return store;
+        }
     }
 
     //仅从已启用模组解析 packageId，缺失依赖直接给出可定位错误。

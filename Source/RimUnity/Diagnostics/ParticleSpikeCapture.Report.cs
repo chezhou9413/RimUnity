@@ -34,7 +34,7 @@ internal static partial class ParticleSpikeCapture
             {
                 Schema = 1, StartedUtc = startedUtc, StopReason = reason, StopwatchFrequency = System.Diagnostics.Stopwatch.Frequency,
                 Before = before, After = after, Coverage = coverage.ToArray(), Data = snapshot,
-                Caveats = "CPU wall time, not GPU timestamp queries. Nested inclusive times overlap. First means first observed in this capture. Frame is last main-thread bridge frame observed, not a render submission ID. Allocation counts include instrumentation."
+                Caveats = "CPU wall time, not GPU timestamp queries. Nested inclusive times overlap. First means first observed in this capture. Render spans use the consumed packet's frame number. Other events use the last observed main-thread bridge frame. Allocation counts include instrumentation."
             }, ReportJson)), encoding);
             using (var csv = new StreamWriter(prefix + ".events.csv", false, encoding))
             {
@@ -68,12 +68,12 @@ internal static partial class ParticleSpikeCapture
         b.AppendLine("1. First/Second/Third 是本次采集的前几次调用，是否冷加载请看 Asset.Get cache=miss、采集前资源缓存与 compilerCacheHit。");
         b.AppendLine("2. duration 是 CPU 墙钟耗时；self 扣除同线程、同会话内已测量子调用，仍包含未布点工作和诊断开销。不可相加嵌套 duration，也不可跨线程求和推算帧时长。");
         b.AppendLine("3. Host.RecordFrame、GPU.* 均是 CPU 端记录/创建/上传调用耗时，不是 GPU 执行时间；没有 GPU timestamp 或呈现延迟测量。");
-        b.AppendLine("4. Frame interval 是相邻主循环 OnUpdate 回调间隔，包含游戏更新、等待、限帧、调试菜单等。事件 frame 是最近观察到的桥接帧号；渲染线程请按绝对相对时间关联。");
+        b.AppendLine("4. Frame interval 是相邻主循环 OnUpdate 回调间隔，包含游戏更新、等待、限帧和调试菜单。渲染帧及其子阶段使用实际消费的帧包编号，其他事件记录最近观察到的主线程桥接帧号。");
         b.AppendLine("5. 分配量是当前线程的 inclusive 托管分配，包含探针/嵌套记录成本；帧分配量是进程累计分配增量。原生/GPU 分配未计入，GC 次数是进程级，不能单凭同时发生认定因果。");
         b.AppendLine("6. 探针安装和状态快照在计时之外，但 Harmony 安装/JIT 本身会影响冷启动条件；不预加载资源、不主动生成或重播特效、不清空缓存、不强制 GC、不等待设备空闲。");
         b.AppendLine("7. 每个 stage+detail 统计全部已完成调用，保留最早 3 次、>=2ms 的慢调用和异常；其余普通调用只有聚合记录。子事件可能未保留，parent ID 不保证在事件表中。");
         b.AppendLine("8. Capture 前/后资源与活动系统配置是状态证据；冷加载是否真正触发还要看事件。打开菜单/切换窗口的帧也可能变慢，触发前可空等几秒取得基线。");
-        b.AppendLine("9. Host.MainFrame 由宿主事件划定，是独立的外层时间段，self 等于 duration。停止时记录的 partial main frame 只覆盖部分主线程帧。Host.RenderFrame 测量宿主 RenderThread.RenderFrame 调用，self 扣除同一渲染线程上已测量的子阶段。");
+        b.AppendLine("9. Host.MainFrame 由宿主事件划定，self 等于 duration。停止时的 partial main frame 只覆盖部分主线程帧。Host.RenderFrame 从渲染线程消费帧包开始，包含该帧的准备、提交和队列完成，self 扣除同一线程上已测量的子阶段。");
         b.AppendLine("\n采集完整性");
         b.AppendLine("groups=" + s.Groups.Length + "/" + SpikeCaptureData.MaxGroups + "; events=" + s.Events.Length + "/" + SpikeCaptureData.MaxEvents
             + "; frames=" + s.Frames.Length + "/" + SpikeCaptureData.MaxFrames + "; closed=" + s.Closed);

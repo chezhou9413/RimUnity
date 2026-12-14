@@ -47,7 +47,7 @@ internal static class Embedded
         var hashes = files.Keys.ToDictionary(name => name, name => Hash(Path.Combine(stagedRuntime, name)), StringComparer.Ordinal);
         File.WriteAllText(manifest, JsonSerializer.Serialize(new
         {
-            version = Program.Version(), protocol = 1, builtAtUtc = timestamp, coordinatorRevision = 2, files = hashes
+            version = Program.Version(), protocol = 1, builtAtUtc = timestamp, coordinatorRevision = 3, files = hashes
         }));
         string digest = Path.Combine(stage, "manifest.sha256");
         File.WriteAllText(digest, Hash(manifest));
@@ -63,7 +63,7 @@ internal static class Embedded
                 input.CopyTo(target);
             }
             using var writer = new StreamWriter(Entry(zip, "runtime.json").Open(), new UTF8Encoding(false));
-            writer.Write(JsonSerializer.Serialize(new { version = Program.Version(), protocol = 1, builtAtUtc = timestamp, coordinatorRevision = 1 }));
+            writer.Write(JsonSerializer.Serialize(new { version = Program.Version(), protocol = 1, builtAtUtc = timestamp, coordinatorRevision = 2 }));
         }
         var identity = new StringBuilder(Hash(manifest));
         foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "Source/RimUnity.Embedded")).OrderBy(Path.GetFileName, StringComparer.Ordinal))

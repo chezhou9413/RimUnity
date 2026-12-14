@@ -2,17 +2,19 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Verse;
+using ContentPack = Waylith.Assets.ContentPack;
 
 //用实际 CLR、游戏 Mod 工厂和发行版 DLL 检查启动顺序，禁止进入游戏渲染。
 internal static class Harness
 {
     private static readonly Harmony harmony = new("RimUnity.OfflineVerification");
-    private static int runtimeInitializations, mounted, shaderRegistrations;
+    private static int runtimeInitializations, shaderRegistrations;
     private static string cache;
     private static readonly List<string> errors = new();
     private static readonly List<string> messages = new();
     private static string scenarioName;
 
+    //在独立进程中校验当前场景的引导器、程序集和资源归属。
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Run(string[] args)
     {
@@ -20,7 +22,6 @@ internal static class Harness
         scenarioName = scenario;
         cache = Path.Combine(fixtures, "Cache-" + scenario + "-" + Guid.NewGuid().ToString("N"));
         Patch(AccessTools.PropertyGetter(typeof(GenFilePaths), "SaveDataFolderPath"), nameof(CachePath));
-        Patch(AccessTools.Method(typeof(Waylith.Assets.ContentPack), "Mount"), nameof(Mount));
         Patch(AccessTools.Method(typeof(ShaderDefRegistry), "RegisterShaderDirectories"), nameof(Shaders));
         Patch(AccessTools.PropertyGetter(typeof(GenTypes), "AllTypes"), nameof(Types));
         Patch(AccessTools.Method(typeof(DeepProfiler), "Start"), nameof(Defer));
@@ -59,6 +60,7 @@ internal static class Harness
             "workshop-last" or "actual-workshop-last" => new[] { a, b, independent },
             "ordinary-workshop" or "actual-workshop-ordinary" => new[] { independent, ordinary, a, b },
             "renamed-runtime-provider" or "incomplete-runtime-provider" or "ambiguous-runtime-provider" or "missing-runtime-resources" => new[] { independent, a, b },
+            "reload-standalone" => new[] { independent, a, b },
             "standalone-only" => new[] { independent },
             "ordinary-standalone" => new[] { independent, ordinary, a, b },
             "failed-mod-standalone" => new[] { independent, a, b },
@@ -158,7 +160,7 @@ internal static class Harness
         {
             string expected = missingResources ? "runtime resources are missing" : incomplete ? "assembly ownership conflict" : ambiguous ? "runtime owner is ambiguous" : "Update standalone RimUnity";
             Assert(errors.Count == 1 && errors[0].Contains(expected), "explicit error: " + scenario);
-            Assert(mounted == 0 && !Directory.Exists(cache), "failure never mounts or extracts fallback resources");
+            Assert(ContentPack.Mounts.Count == 0 && !Directory.Exists(cache), "failure never mounts or extracts fallback resources");
             Assert(runtimeInitializations == (standalone ? 1 : 0), "no extra runtime on failure");
             Assert(!AppDomain.CurrentDomain.GetAssemblies().Any(x => x.GetName().Name == "EmbeddedFixture.Library"), "incompatible content not loaded");
             return;
@@ -170,7 +172,7 @@ internal static class Harness
         if (standalone && scenario != "standalone-only" && scenario != "ordinary-standalone-only")
             Assert(resourceRoot == Path.Combine(independent.RootDir, "1.7"), "runtime and resources retain actual standalone owner");
         Assert(runtimeInitializations == 1, "one runtime initialization across repeated XML calls");
-        Assert(mounted == 0, "loose runtime resources require no native asset-pack mount");
+        Assert(ContentPack.Mounts.Count == 0, "loose runtime resources require no native asset-pack mount");
         Assert(shaderRegistrations == (standalone ? 0 : 1), "shader registration matches selected source");
         Assert(active.Sum(m => m.foldersToLoadDescendingOrder.Count - 1) == (standalone ? 0 : 1), "one Def resource folder, independent content folders preserved");
         bool expectsCache = !standalone && Path.GetFullPath(resourceRoot).StartsWith(cache + Path.DirectorySeparatorChar, StringComparison.Ordinal);
@@ -201,8 +203,124 @@ internal static class Harness
             Assert(consumer.GetType("Fixture.DerivedScript").BaseType == library.GetType("Fixture.BaseScript"), "cross-assembly inheritance shares type identity");
             Assert(LoadedModManager.ModHandles.Single(m => m.GetType().FullName == "Fixture.ConsumerMod").Content == b, "consumer Mod retains owner");
         }
+        if (scenario.StartsWith("reload-"))
+            VerifyReload(mods, a, b, standalone, scenario == "reload-inactive-content");
         Console.WriteLine("PASS scenario " + scenario);
     }
+
+    //检查语言重载后程序集、资源目录和原有 Mod 实例是否回到对应的内容包。
+    private static void VerifyReload(ModContentPack[] mods, ModContentPack a, ModContentPack b, bool standalone, bool excludeConsumer)
+    {
+        var active = LoadedModManager.RunningModsListForReading;
+        var runtimeMod = LoadedModManager.ModHandles.Single(m => m.GetType().FullName == "RimUnity.RimUnityMod");
+        var libraryMod = LoadedModManager.ModHandles.Single(m => m.GetType().FullName == "Fixture.LibraryMod");
+        var consumerMod = LoadedModManager.ModHandles.Single(m => m.GetType().FullName == "Fixture.ConsumerMod");
+        var originalRuntimeOwner = runtimeMod.Content;
+        var resourceRoot = (string)runtimeMod.GetType().Assembly.GetType("RimUnity.RuntimeInfo").GetProperty("ResourceRoot").GetValue(null);
+        int shadersBefore = shaderRegistrations;
+        var runtimeAssemblies = originalRuntimeOwner.assemblies.loadedAssemblies
+            .Where(asm => asm.GetName().Name is "RimUnity" or "RimUnity.Core" or "RimUnity.Spine").ToArray();
+        foreach (var handle in new[] { libraryMod, consumerMod })
+        {
+            harmony.Patch(handle.GetType().GetConstructor(new[] { typeof(ModContentPack) }),
+                prefix: new HarmonyMethod(typeof(Harness), nameof(CountContentConstruction)));
+        }
+
+        //ClearDestroy 清空活动内容包和类型缓存，但保留 Mod 实例。原版重扫只登记普通 DLL。
+        active.Clear();
+        GenTypes.ClearCache();
+        var replacements = mods.ToDictionary(old => old, old => Mod(old.RootDir, old.PackageId, old.PackageIdPlayerFacing));
+        var newB = replacements[b];
+        if (excludeConsumer)
+            newB.foldersToLoadDescendingOrder[0] += "-disabled";
+        foreach (var pack in replacements.Values)
+        {
+            foreach (var folder in pack.foldersToLoadDescendingOrder)
+            {
+                string directory = Path.Combine(folder, "Assemblies");
+                if (!Directory.Exists(directory)) continue;
+                foreach (var file in Directory.GetFiles(directory, "*.dll"))
+                {
+                    pack.assemblies.loadedAssemblies.Add(Assembly.LoadFrom(file));
+                }
+            }
+            active.Add(pack);
+        }
+        //同包 ID 不同安装目录、同目录不同包 ID 均不能借走原有程序集。
+        var wrongRoot = Mod(b.RootDir + "-other", b.PackageId, b.PackageIdPlayerFacing);
+        wrongRoot.foldersToLoadDescendingOrder.Add(Path.Combine(b.RootDir, "1.7"));
+        var wrongId = Mod(b.RootDir, "test.other");
+        active.InsertRange(0, new[] { wrongRoot, wrongId });
+        LoadedModManager.CreateModClasses();
+        Assert(!typeof(Mod).AllSubclasses().Contains(libraryMod.GetType()), "host type cache initially lacks deferred content");
+        LoadedModManager.LoadModXML();
+        var newOwner = replacements[originalRuntimeOwner];
+        Assert(runtimeAssemblies.Length == 3 && runtimeAssemblies.All(asm => newOwner.assemblies.loadedAssemblies.Count(x => x == asm) == 1),
+            "fresh runtime owner has each original CLR assembly exactly once");
+        Assert(runtimeMod.Content == newOwner && LoadedModManager.GetMod(runtimeMod.GetType()) == runtimeMod,
+            "runtime Mod instance binds to its fresh content pack");
+        Assert(newOwner.foldersToLoadDescendingOrder.Count(path => path == resourceRoot) == 1, "runtime resource folder restored exactly once");
+        Assert(libraryMod.Content == replacements[a] && replacements[a].assemblies.loadedAssemblies.Count(x => x == libraryMod.GetType().Assembly) == 1,
+            "library assembly and existing Mod follow the new A pack");
+        var consumerAssembly = consumerMod.GetType().Assembly;
+        Assert(!wrongRoot.assemblies.loadedAssemblies.Contains(consumerAssembly) && !wrongId.assemblies.loadedAssemblies.Contains(consumerAssembly),
+            "same ID at another root and another ID at same root never acquire content");
+        Assert(newB.assemblies.loadedAssemblies.Count(x => x == consumerAssembly) == (excludeConsumer ? 0 : 1)
+            && (consumerMod.Content == newB) == !excludeConsumer, "consumer ownership follows the effective load folders");
+        var cachedTypes = typeof(Mod).AllSubclasses();
+        Assert(cachedTypes.Contains(libraryMod.GetType()) && cachedTypes.Contains(consumerMod.GetType()) == !excludeConsumer,
+            "host subclass cache sees only restored active content");
+        Assert(LoadedModManager.GetMod(libraryMod.GetType()) == libraryMod && LoadedModManager.GetMod(consumerMod.GetType()) == consumerMod,
+            "host retains original content Mod instances");
+        Assert(shaderRegistrations == shadersBefore + (standalone ? 0 : 1), "only a restored embedded resource folder registers shaders");
+        var assemblies = active.Select(pack => pack.assemblies.loadedAssemblies.ToArray()).ToArray();
+        var folders = active.Select(pack => pack.foldersToLoadDescendingOrder.ToArray()).ToArray();
+        int registered = shaderRegistrations;
+        LoadedModManager.LoadModXML(true);
+        Assert(active.Select((pack, i) => pack.assemblies.loadedAssemblies.SequenceEqual(assemblies[i])
+            && pack.foldersToLoadDescendingOrder.SequenceEqual(folders[i])).All(same => same), "repeated reload preserves assembly and folder lists");
+        Assert(ReferenceEquals(cachedTypes, typeof(Mod).AllSubclasses()) && shaderRegistrations == registered,
+            "repeated reload leaves live type cache and shader registration untouched");
+        Assert(runtimeInitializations == 1 && contentReconstructions == 0 && ContentPack.Mounts.Count == 0 && errors.Count == 0,
+            "reload never reconstructs Mods, remounts or reports an error");
+        if (scenarioName == "reload-embedded")
+            VerifyPackMount(resourceRoot, registered);
+    }
+
+    //通过宿主的实际挂载列表和包内容确认重载行为。
+    private static void VerifyPackMount(string root, int expectedShaders)
+    {
+        //在临时运行时目录中创建真实 ZIP，由 Waylith 管理挂载及释放。
+        string path = Path.Combine(root, "Assets.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using var entry = archive.CreateEntry("test.txt", System.IO.Compression.CompressionLevel.NoCompression).Open();
+            entry.WriteByte(42);
+        }
+        try
+        {
+            var pack = Waylith.Assets.AssetPack.TryOpen(path);
+            var existing = ContentPack.Mount(root, pack, Waylith.Assets.AssetPackManifest.ReadStamps(path));
+            LoadedModManager.LoadModXML(true);
+            Assert(ContentPack.Mounts.Count == 1 && ContentPack.Mounts[0] == existing, "existing Assets.zip mount is kept, not replaced");
+            ContentPack.Unmount(root);
+            Assert(ContentPack.Mounts.Count == 0, "unmount removes the original Assets.zip mount");
+            LoadedModManager.LoadModXML(true);
+            var restored = ContentPack.Mounts.Single();
+            Assert(restored.Root == existing.Root && restored != existing && restored.Pack.Read("test.txt").SequenceEqual(new byte[] { 42 }), "unmounted Assets.zip reopens and serves the original entries");
+            LoadedModManager.LoadModXML(true);
+            Assert(ContentPack.Mounts.Count == 1 && ContentPack.Mounts[0] == restored && shaderRegistrations == expectedShaders,
+                "restored Assets.zip is not mounted twice and does not register shaders twice");
+        }
+        finally
+        {
+            ContentPack.Unmount(root);
+            File.Delete(path);
+        }
+    }
+
+    private static int contentReconstructions;
+    private static void CountContentConstruction() => contentReconstructions++;
 
     //避免构造 ModContentPack 时调用原生内容系统，字段结构来自当前游戏源码。
     private static ModContentPack Mod(string root, string id, string declaredId = null)
@@ -227,7 +345,6 @@ internal static class Harness
     }
     private static void Patch(MethodBase target, string prefix) => harmony.Patch(target, prefix: new HarmonyMethod(typeof(Harness), prefix));
     private static bool CachePath(ref string __result) { __result = cache; return false; }
-    private static bool Mount() { mounted++; return false; }
     private static bool Shaders() { shaderRegistrations++; return false; }
     private static bool Types(ref List<Type> __result) { __result = LoadedModManager.RunningMods.SelectMany(m => m.assemblies.loadedAssemblies).Distinct().SelectMany(a => a.GetTypes()).Where(t => t != typeof(FailingMod) || LoadedModManager.RunningMods.Any(m => m.PackageId == "test.failed")).ToList(); return false; }
     private static bool LogLine(MethodBase __originalMethod, string __0) { messages.Add(__0); if (__originalMethod.Name == "Error") errors.Add(__0); Console.WriteLine(__0); return false; }

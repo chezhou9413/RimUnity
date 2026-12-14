@@ -55,7 +55,9 @@ internal sealed class DeferredContent
         foreach (string name in Files.Keys)
             if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == name))
                 throw new InvalidOperationException("内容 DLL 被提前加载，请移除 Assemblies 中的普通 DLL / Content loaded too early: " + name);
-        AssemblyLoadContext.Default.Resolving += Resolve;
+        //延迟 JIT 只需原文件路径，不能让解析器一直引用首轮的 ModContentPack。
+        var paths = Files.ToDictionary(item => item.Key, item => item.Value.Path, Files.Comparer);
+        AssemblyLoadContext.Default.Resolving += (_, name) => paths.TryGetValue(name.Name, out string path) ? Assembly.LoadFrom(path) : null;
         var loaded = new List<(Assembly Assembly, ModContentPack Owner)>();
         foreach (var file in Files.Values)
         {
@@ -66,8 +68,4 @@ internal sealed class DeferredContent
         foreach (var entry in loaded) entry.Assembly.GetTypes();
         return loaded;
     }
-
-    //解析器保留到进程退出，以支持脚本的延迟 JIT 引用。
-    private Assembly Resolve(AssemblyLoadContext context, AssemblyName name) => Files.TryGetValue(name.Name, out var file)
-        ? Assembly.LoadFrom(file.Path) : null;
 }
