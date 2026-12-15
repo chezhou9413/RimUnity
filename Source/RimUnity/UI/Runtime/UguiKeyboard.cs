@@ -29,15 +29,17 @@ internal static class UguiKeyboard
         bool submit = ev.keyCode == KeyCode.Return || ev.keyCode == KeyCode.KeypadEnter;
         bool cancel = ev.keyCode == KeyCode.Escape;
         if (direction == MoveDirection.None && !submit && !cancel) return;
-        if (system.currentSelectedGameObject == null && !cancel)
+        if (system.currentSelectedGameObject == null)
         {
-            GameObject first = system.firstSelectedGameObject;
-            if (first == null || !first.activeInHierarchy)
+            //仅在显式配置 firstSelectedGameObject 时恢复初始焦点，避免无焦点时遍历全场景控件劫持回车与方向键。
+            if (!cancel)
             {
-                foreach (Selectable item in Selectable.allSelectablesArray)
-                    if (item.IsInteractable() && item.navigation.mode != Navigation.Mode.None) { first = item.gameObject; break; }
+                GameObject first = system.firstSelectedGameObject;
+                if (first != null && first.activeInHierarchy)
+                {
+                    system.SetSelectedGameObject(first); ev.Use();
+                }
             }
-            if (first != null && first.activeInHierarchy) { system.SetSelectedGameObject(first); ev.Use(); }
             return;
         }
         if (direction != MoveDirection.None)
