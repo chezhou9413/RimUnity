@@ -31,13 +31,14 @@ internal static class ParticleFrame
             foreach (var system in ParticleSystem.Active)
                 if (Visible(system) && system.GetComponentInParent<Canvas>() == null) system.GetComponent<ParticleSystemRenderer>()?.Draw(system, camera);
             ParticleDrawBatch.Flush();
+            foreach (var renderer in SkinnedMeshRenderer.Active)
+                if (Visible(renderer)) renderer.Draw(camera);
+            foreach (var renderer in TrailRenderer.Active)
+                if (Visible(renderer)) renderer.Draw(camera);
+            foreach (var renderer in LineRenderer.Active)
+                if (Visible(renderer)) renderer.Draw(camera);
+            ParticleDrawBatch.Flush();
         }
         finally { ParticleDrawBatch.End(); }
-        foreach (var renderer in SkinnedMeshRenderer.Active)
-            if (Visible(renderer)) renderer.Draw(camera);
-        foreach (var renderer in TrailRenderer.Active)
-            if (Visible(renderer)) renderer.Draw(camera);
-        foreach (var renderer in LineRenderer.Active)
-            if (Visible(renderer)) renderer.Draw(camera);
     }
 }

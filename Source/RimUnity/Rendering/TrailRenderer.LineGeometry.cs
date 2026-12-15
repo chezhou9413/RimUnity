@@ -7,10 +7,11 @@ public sealed partial class TrailRenderer
 {
     internal void DrawLine(Vector3[] positions, bool useWorldSpace, Camera camera)
     {
-        visible.Clear();
         if (positions.Length < 2 || sharedMaterials.Length == 0) return;
         if (textureMode == LineTextureMode.RepeatPerSegment && positions.Length != 2)
             throw new NotSupportedException("RepeatPerSegment 当前只接通正式资源使用的单段直线。");
+        using var buffer = StripBuffer.Rent();
+        var visible = buffer.visible;
         foreach (Vector3 position in positions)
         {
             Vector3 world = useWorldSpace ? position : transform.TransformPoint(position);
@@ -18,18 +19,6 @@ public sealed partial class TrailRenderer
                 visible.Add(new TrailPoint { position = world });
         }
         if (visible.Count < 2) return;
-        Build(camera);
-        if (indices.Count == 0) return;
-        batch ??= new Mesh { name = "RimUnity LineRenderer", indexFormat = IndexFormat.UInt32 };
-        FillMesh(batch);
-        foreach (Material material in sharedMaterials)
-        {
-            if (material == null) continue;
-            if (Diagnostics.ParticleDebugWindow.Capturing || Diagnostics.RenderDebugReport.HdrTracing)
-            {
-                Diagnostics.RendererDebugCapture.Capture(this, batch, material, "LineRenderer", widthMultiplier, colors);
-            }
-            RimUnity.Graphics.DrawMesh(batch, Matrix4x4.identity, material, gameObject.layer);
-        }
+        DrawStrip(camera, true, buffer);
     }
 }

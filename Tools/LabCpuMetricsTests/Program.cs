@@ -12,7 +12,7 @@ internal static class Program
     { if (!valid) throw new Exception(message); checks++; }
     private static void Main()
     {
-        MeasurementChecks.Run(m => Append(m)); Families(); SnapshotCoverage(); Nesting(); Lifecycle(); Windows(); Batch(); PackedInputs(); Pages(); PoolLifecycle(); Population(); ObserverCost(); Reports();
+        MeasurementChecks.Run(m => Append(m)); Families(); SnapshotCoverage(); Nesting(); Lifecycle(); Windows(); Batch(); StripInputs(); PackedInputs(); Pages(); PoolLifecycle(); Population(); ObserverCost(); Reports();
         Console.WriteLine($"PASS {checks} CPU capture/batch checks (production collector and batch code; fake mesh/host, no GPU).");
     }
     private static void Families()
@@ -164,6 +164,33 @@ internal static class Program
         Check(cpu.InvalidScopes == 0, "batch exception leaves balanced collector stack");
         Check(LabCpuReport.Reasons(cpu)[(int)LabBatchReason.Accepted].Count > 0, "reason report populated");
         ParticleDrawBatch.Clear();
+    }
+    private static void StripInputs()
+    {
+        ParticleDrawBatch.Clear(); Graphics.Draws.Clear(); Time.frameCount++;
+        ParticleDrawBatch.Sampling = true;
+        var a = new Material();
+        var b = new Material();
+        var colors = new List<Color> { default, default, default };
+        var uv = new List<Vector2> { default, default, default };
+        var tangents = new List<Vector4> { default, default, default };
+        bool Strip(Material m, bool lit = false) => ParticleDrawBatch.TryAppendStrip(m, 0, v,
+            lit ? v : null, lit ? tangents : null, colors, uv, indices);
+        ParticleDrawBatch.Begin();
+        for (int i = 0; i < 100; i++) Check(Strip(a), "compatible strip accepted");
+        ParticleDrawBatch.Flush();
+        Check(Graphics.Draws.Count == 1 && Graphics.Draws[0].Indices.SequenceEqual(Enumerable.Range(0, 300))
+            && ParticleDrawBatch.UploadPages == 1, "100 strips share a single draw with independent triangles");
+        Strip(a); Strip(b); Strip(a);
+        Strip(a, true);
+        Check(Graphics.Draws.Count == 4 && Graphics.Draws[1].Mesh == Graphics.Draws[3].Mesh
+            && Graphics.Draws[1].Material == a && Graphics.Draws[2].Material == b && Graphics.Draws[3].Material == a,
+            "ordered A/B/A strip ranges share one page");
+        Check(!Strip(new Material { passCount = 2 }) && Graphics.Draws.Count == 5
+            && Graphics.Draws[4].Mesh != Graphics.Draws[3].Mesh, "lighting splits pages and fallback flushes before independent draw");
+        ParticleDrawBatch.End();
+        ParticleDrawBatch.Sampling = false;
+        ParticleDrawBatch.Clear(); Graphics.Draws.Clear();
     }
     private static void PackedInputs()
     {

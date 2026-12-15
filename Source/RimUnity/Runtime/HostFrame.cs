@@ -33,6 +33,7 @@ internal static class HostFrame
         application.OnUpdate += UpdateFallback;
         application.FrameEnqueued += FinishFrame;
         application.BeforeGraphicsShutdown += Shutdown;
+        Rendering.ParticleBatchShaders.RegisterCoreEffects();
         RenderPipeline.RenderPipelineManager.Install(application);
         Rendering.LoadingWarmup.Install(application);
         lastGame = Current.Game;
@@ -71,6 +72,7 @@ internal static class HostFrame
             effectsTime = 0;
             NativeRuntime.ClearScene(lastGame);
             ParticleDrawBatch.Clear();
+            TrailRenderer.ClearGeometryCache();
             Assets.AssetLoader.EvictTextures();
             lastGame = Current.Game;
         }
@@ -131,6 +133,7 @@ internal static class HostFrame
         ScreenEfx.EfxFrameBuilder.Shutdown();
         NativeRuntime.ClearScene();
         ParticleDrawBatch.Clear();
+        TrailRenderer.ClearGeometryCache();
         Tweening.DOTween.Clear();
         app.OnUpdate -= UpdateFallback;
         app.FrameEnqueued -= FinishFrame;

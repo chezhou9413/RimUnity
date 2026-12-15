@@ -45,6 +45,7 @@ internal static class AppendOnlyChecks
         var mesh = new Mesh();
         try
         {
+            CheckStrips(mesh);
             foreach (int mode in new[] { 0, 1, 2 }) foreach (int quads in new[] { 0, 1, 2, 17, 64, 1024 })
             {
                 mesh.Clear();
@@ -101,6 +102,33 @@ internal static class AppendOnlyChecks
             Console.WriteLine($"PASS {checks} real Core append checks: channels, offsets, ranges/bounds, clear/reuse, numeric edges, invalid input, source independence and warmed allocations. No GPU.");
         }
         finally { RimUnity.Object.DestroyImmediate(mesh); }
+    }
+    private static void CheckStrips(Mesh mesh)
+    {
+        var append = typeof(Mesh).GetMethod("AppendStripGeometry", BindingFlags.Instance | BindingFlags.NonPublic);
+        var data = new Data(1, 0);
+        var colors = data.Colors.Select(c => (Color)c).ToList();
+        var uv = data.UV0.Select(u => new Vector2(u.x, u.y)).ToList();
+        foreach (bool lit in new[] { true, false })
+        {
+            mesh.Clear();
+            for (int i = 0; i < 3; i++)
+            {
+                data = new Data(1, i * 10);
+                append.Invoke(mesh, new object[] { data.Positions, lit ? data.Normals : null, lit ? data.Tangents : null,
+                    colors, uv, data.Indices, i / 2 });
+            }
+            Check(mesh.vertexCount == 12 && mesh.subMeshCount == 2 && mesh.GetIndices(0).SequenceEqual(
+                data.Indices.Concat(data.Indices.Select(i => i + 4))) && mesh.GetIndices(1).SequenceEqual(data.Indices.Select(i => i + 8)),
+                "strip indices rebased across ranges");
+            Check(mesh.normals.Length == (lit ? 12 : 0) && mesh.tangents.Length == (lit ? 12 : 0)
+                && mesh.uv.SequenceEqual(Enumerable.Repeat(uv, 3).SelectMany(x => x)) && mesh.uv2.Length == 0
+                && mesh.colors32.SequenceEqual(Enumerable.Repeat(colors, 3).SelectMany(x => x).Select(c => (Color32)c)),
+                "strip channels survive layout changes and page reuse");
+            var ranges = (List<Bounds>)typeof(Mesh).GetField("particleSubmeshBounds", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(mesh);
+            Check(ranges.Count == 2 && ranges[0].max.x > 10 && ranges[0].max.x < 11 && ranges[1].min.x > 19
+                && mesh.bounds.max.x > 20, "strip range and page bounds");
+        }
     }
     private static void Check(bool value, string text) { if (!value) throw new Exception(text); checks++; }
     private static byte[] Snapshot(Mesh mesh)

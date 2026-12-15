@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq.Expressions;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -29,6 +30,11 @@ var trailType = assembly.GetType("RimUnity.TrailRenderer", true);
 var core = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(root, "RimUnity.Core.dll"));
 var vectorType = core.GetType("RimUnity.Vector3", true);
 const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+var bufferType = trailType.GetNestedType("StripBuffer", BindingFlags.NonPublic);
+var rent = bufferType.GetMethod("Rent", BindingFlags.Static | BindingFlags.NonPublic);
+var build = bufferType.GetMethod("Build", flags);
+var visibleField = bufferType.GetField("visible", flags);
+object previousBuffer = null;
 int triangles = 0;
 foreach (var path in new[] {
     new[] {new Vector3(0,0,0),new Vector3(2,0,0)},
@@ -36,10 +42,10 @@ foreach (var path in new[] {
     new[] {new Vector3(0,0,0),new Vector3(2,0,0),new Vector3(2,-2,0)}
 }) foreach (bool rounded in new[] {false,true}) {
     object trail = RuntimeHelpers.GetUninitializedObject(trailType);
-    foreach (string name in new[] {"vertices","normals","tangents","uv","colors","indices","sections","visible"}) {
-        var field=trailType.GetField(name,flags);
-        field.SetValue(trail,Activator.CreateInstance(field.FieldType));
-    }
+    using var buffer = (IDisposable)rent.Invoke(null, null);
+    if (previousBuffer != null && !ReferenceEquals(buffer, previousBuffer)) throw new Exception("Strip buffer was not reused");
+    previousBuffer = buffer;
+    trailType.GetField("generateLightingData").SetValue(trail, rounded);
     trailType.GetField("widthMultiplier").SetValue(trail,1f);
     var curveType=trailType.GetField("widthCurve").FieldType;
     trailType.GetField("widthCurve").SetValue(trail,curveType.GetMethod("Constant").Invoke(null,new object[]{0f,1f,1f}));
@@ -47,16 +53,42 @@ foreach (var path in new[] {
     trailType.GetField("textureScale").SetValue(trail,Activator.CreateInstance(trailType.GetField("textureScale").FieldType,1f,1f));
     trailType.GetField("numCornerVertices").SetValue(trail,rounded?4:0);
     trailType.GetField("numCapVertices").SetValue(trail,rounded?4:0);
-    var visible=(IList)trailType.GetField("visible",flags).GetValue(trail);
+    var visible=(IList)visibleField.GetValue(buffer);
+    if (visible.Count != 0) throw new Exception("Stale visible points");
     var pointType=trailType.GetNestedType("TrailPoint",BindingFlags.NonPublic);
     foreach(var p in path) {
         object point=Activator.CreateInstance(pointType);
         pointType.GetField("position",flags).SetValue(point,Activator.CreateInstance(vectorType,p.X,p.Y,p.Z));
         visible.Add(point);
     }
-    trailType.GetMethod("Build",flags).Invoke(trail,new object[]{null});
-    var vertices=(IList)trailType.GetField("vertices",flags).GetValue(trail);
-    var indices=(IList)trailType.GetField("indices",flags).GetValue(trail);
+    build.Invoke(buffer,new object[]{trail, null});
+    IList Channel(string name) => (IList)bufferType.GetField(name,flags).GetValue(buffer);
+    var vertices=Channel("vertices");
+    var indices=Channel("indices");
+    if (Channel("normals").Count != (rounded ? vertices.Count : 0) || Channel("tangents").Count != Channel("normals").Count
+        || Channel("colors").Count != vertices.Count || Channel("uv").Count != vertices.Count
+        || !rounded && (vertices.Count != path.Length * 2 || indices.Count != (path.Length - 1) * 6))
+        throw new Exception("Stale strip channels or indices");
+    if (rounded && path.Length == 3 && path[2].Y < 0)
+    {
+        using (var nested = (IDisposable)rent.Invoke(null, null))
+            if (ReferenceEquals(nested, buffer)) throw new Exception("Nested draws shared an active strip buffer");
+
+        // Compile once to avoid measuring reflection, boxing or argument arrays in the hot loop.
+        var scratch = Expression.Variable(bufferType);
+        var samples = Activator.CreateInstance(visibleField.FieldType, new object[] { visible });
+        var repeat = Expression.Lambda<Action>(Expression.Block(new[] { scratch },
+            Expression.Assign(scratch, Expression.Call(rent)),
+            Expression.Call(Expression.Field(scratch, visibleField), "AddRange", null, Expression.Constant(samples)),
+            Expression.Call(scratch, build, Expression.Constant(trail), Expression.Constant(null, build.GetParameters()[1].ParameterType)),
+            Expression.Call(scratch, nameof(IDisposable.Dispose), null))).Compile();
+        for (int i = 0; i < 100; i++) repeat();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++) repeat();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        if (allocated != 0) throw new Exception($"Warmed strip generation allocated {allocated} B");
+        Console.WriteLine("PASS: 10000 warmed lit strip builds with corners, caps and buffer rental allocated 0 B.");
+    }
     Vector3 Read(int index) {
         object v=vertices[index];
         return new Vector3((float)vectorType.GetField("x").GetValue(v),(float)vectorType.GetField("y").GetValue(v),(float)vectorType.GetField("z").GetValue(v));
@@ -68,13 +100,32 @@ foreach (var path in new[] {
         if(facing < -1e-6f) triangles++;
     }
 }
+trailType.GetMethod("ClearGeometryCache", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
+using (var fresh = (IDisposable)rent.Invoke(null, null))
+    if (ReferenceEquals(fresh, previousBuffer)) throw new Exception("Scene cleanup retained the strip buffer");
 Console.WriteLine($"PASS: {triangles} camera-facing strip/corner/cap triangles in straight and left/right paths.");
 
 // Refraction copies scene color; it must not contribute that background as emission to Bloom.
 AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(game,"RimWorld.dll"));
 var waylith=AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(game,"Waylith.dll"));
-waylith.GetType("Waylith.Rendering.ShaderSourceLoader",true).GetMethod("RegisterShaderSourceDirectory")
-    .Invoke(null,new object[]{Path.Combine(game,"Rendering/Shaders")});
+var loader = waylith.GetType("Waylith.Rendering.ShaderSourceLoader", true);
+foreach (string directory in new[] {"Rendering/Shaders", "Data/Core/Shaders", "Data/Core/Shaders/Map"})
+    loader.GetMethod("RegisterShaderSourceDirectory").Invoke(null, new object[]{Path.Combine(game, directory)});
+var batchShaders = assembly.GetType("RimUnity.Rendering.ParticleBatchShaders", true);
+var verified = batchShaders.GetMethod("VerifiedInstanceProgram", BindingFlags.NonPublic | BindingFlags.Static);
+string Source(string file) => (string)loader.GetMethod("ReadShaderSource", new[]{typeof(string)}).Invoke(null, new object[]{file});
+bool Verified(string key, string vertex, string fragment) => (bool)verified.Invoke(null, new object[]{key, vertex, fragment});
+foreach (string key in new[] { "MoteGlow", "Mote", "Transparent" })
+{
+    string vertex = Source(key == "Transparent" ? "Transparent.vert.glsl" : "Mote.vert.glsl");
+    string fragment = Source(key + ".frag.glsl");
+    if (!Verified(key, vertex.ReplaceLineEndings("\n"), fragment.ReplaceLineEndings("\r\n")))
+        throw new Exception($"Review updated {key} shaders before enabling the instancing exception.");
+    if (Verified("Other", vertex, fragment) || Verified(key, vertex + "\nint id = gl_VertexIndex;", fragment)
+        || Verified(key, vertex, fragment + "\nint id = gl_PrimitiveID;"))
+        throw new Exception($"Unexpected instancing exception for altered {key} program.");
+}
+Console.WriteLine("PASS: audited MoteGlow, Mote and Transparent programs match, changed sources and unknown keys rejected.");
 var shaderType=waylith.GetType("Waylith.Rendering.Shader",true);
 var bindingType=waylith.GetType("Waylith.Rendering.MaterialBinding",true);
 var drawType=waylith.GetType("Waylith.Rendering.FinalDrawItem",true);

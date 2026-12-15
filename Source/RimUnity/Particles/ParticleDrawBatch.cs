@@ -22,6 +22,8 @@ internal static class ParticleDrawBatch
     private static readonly List<Slot> slots = new();
     private static int frame = -1, cursor, layer, materialVersion, indexCount;
     private static bool active;
+    private enum Layout { Particle, Strip, LitStrip }
+    private static Layout pageLayout;
     private static Slot pending;
     private static Material material;
     internal static bool Sampling;
@@ -78,14 +80,45 @@ internal static class ParticleDrawBatch
 #endif
         using var cpu = LabCpuMetrics.Measure(LabCpuStage.BatchAttempt);
         int vertexCount = packed?.Count ?? vertices.Count;
+        if (!Prepare(source, drawLayer, properties, Layout.Particle, vertexCount, indices.Count)) return false;
+        using (LabCpuMetrics.Measure(LabCpuStage.BatchGeometry))
+#if RIMUNITY_PARTICLE_ANALYSIS
+        using (LabParticleDetail.Measure(ParticleDetailStage.BatchAppend))
+#endif
+            pending.Mesh.AppendParticleGeometry(vertices, normals, tangents, colors, uv0, uv1, uv2, indices, segments.Count, packed);
+        RecordAppend(vertexCount, indices.Count);
+        return true;
+    }
+
+    internal static bool TryAppendStrip(Material source, int drawLayer, List<Vector3> vertices, List<Vector3> normals,
+        List<Vector4> tangents, List<Color> colors, List<Vector2> uv, List<int> indices)
+    {
+#if RIMUNITY_PARTICLE_ANALYSIS
+        using var detailAttempt = LabParticleDetail.Measure(ParticleDetailStage.BatchAttempt);
+#endif
+        using var cpu = LabCpuMetrics.Measure(LabCpuStage.BatchAttempt);
+        Layout layout = normals == null ? Layout.Strip : Layout.LitStrip;
+        if (!Prepare(source, drawLayer, null, layout, vertices.Count, indices.Count)) return false;
+        using (LabCpuMetrics.Measure(LabCpuStage.BatchGeometry))
+#if RIMUNITY_PARTICLE_ANALYSIS
+        using (LabParticleDetail.Measure(ParticleDetailStage.BatchAppend))
+#endif
+            pending.Mesh.AppendStripGeometry(vertices, normals, tangents, colors, uv, indices, segments.Count);
+        RecordAppend(vertices.Count, indices.Count);
+        return true;
+    }
+
+    private static bool Prepare(Material source, int drawLayer, MaterialPropertyBlock properties, Layout layout,
+        int vertexCount, int addedIndices)
+    {
         if (!active) { LabCpuMetrics.Batch(LabBatchReason.Inactive); return false; }
-        if (Sampling) { submittedVertices += vertexCount; submittedIndices += indices.Count; }
+        if (Sampling) { submittedVertices += vertexCount; submittedIndices += addedIndices; }
         LabBatchReason? reject = null;
         if (Diagnostics.ParticleDebugWindow.Capturing) reject = LabBatchReason.DebugCapture;
         else if (properties is { PropertyCount: > 0 }) reject = LabBatchReason.PropertyBlock;
         else if (properties is { HasStorageBindings: true }) reject = LabBatchReason.StorageBindings;
         else if (vertexCount > VertexLimit) reject = LabBatchReason.InputVertexLimit;
-        else if (indices.Count > IndexLimit) reject = LabBatchReason.InputIndexLimit;
+        else if (addedIndices > IndexLimit) reject = LabBatchReason.InputIndexLimit;
         else reject = ParticleBatchShaders.Check(source) switch
         {
             ParticleBatchShaders.Eligibility.MultiplePasses => LabBatchReason.MultiplePasses,
@@ -95,17 +128,18 @@ internal static class ParticleDrawBatch
         };
         if (reject.HasValue)
         { LabCpuMetrics.Batch(reject.Value); Flush(); if (Sampling) IndependentDraws += source.passCount; return false; }
+        if (pending != null && layout != pageLayout) Flush();
         if (pending != null)
         {
             LabBatchReason? boundary = source != material ? LabBatchReason.MaterialChanged
                 : drawLayer != layer ? LabBatchReason.LayerChanged
                 : source.engineMaterial.Version != materialVersion ? LabBatchReason.MaterialVersionChanged
                 : pending.Mesh.vertexCount + vertexCount > VertexLimit ? LabBatchReason.BatchVertexLimit
-                : indexCount + indices.Count > IndexLimit ? LabBatchReason.BatchIndexLimit : null;
+                : indexCount + addedIndices > IndexLimit ? LabBatchReason.BatchIndexLimit : null;
             if (boundary.HasValue)
             {
                 LabCpuMetrics.Batch(boundary.Value);
-                bool full = pending.Mesh.vertexCount + vertexCount > VertexLimit || indexCount + indices.Count > IndexLimit
+                bool full = pending.Mesh.vertexCount + vertexCount > VertexLimit || indexCount + addedIndices > IndexLimit
                     || segments.Count + 1 >= SegmentLimit;
                 if (full) Flush(); else CloseSegment();
             }
@@ -114,23 +148,22 @@ internal static class ParticleDrawBatch
         {
             if (cursor == slots.Count) slots.Add(new Slot());
             pending = slots[cursor++]; pending.Frame = frame; pending.Mesh.Clear();
-            indexCount = 0;
+            pageLayout = layout; indexCount = 0;
         }
         if (material == null) { material = source; layer = drawLayer; materialVersion = source.engineMaterial.Version; }
 #if RIMUNITY_PARTICLE_ANALYSIS
         LabParticleDetail.Work(ParticleDetailWork.BatchVertices, vertexCount);
-        LabParticleDetail.Work(ParticleDetailWork.BatchIndices, indices.Count);
+        LabParticleDetail.Work(ParticleDetailWork.BatchIndices, addedIndices);
 #endif
-        using (LabCpuMetrics.Measure(LabCpuStage.BatchGeometry))
-#if RIMUNITY_PARTICLE_ANALYSIS
-        using (LabParticleDetail.Measure(ParticleDetailStage.BatchAppend))
-#endif
-            pending.Mesh.AppendParticleGeometry(vertices, normals, tangents, colors, uv0, uv1, uv2, indices, segments.Count, packed);
-        LabCpuMetrics.Work(LabCpuStage.BatchGeometry, vertexCount, indices.Count);
-        LabCpuMetrics.Batch(LabBatchReason.Accepted);
-        indexCount += indices.Count;
-        if (Sampling) Inputs++;
         return true;
+    }
+
+    private static void RecordAppend(int vertexCount, int addedIndices)
+    {
+        LabCpuMetrics.Work(LabCpuStage.BatchGeometry, vertexCount, addedIndices);
+        LabCpuMetrics.Batch(LabBatchReason.Accepted);
+        indexCount += addedIndices;
+        if (Sampling) Inputs++;
     }
 
     private static void CloseSegment()
