@@ -53,6 +53,15 @@ internal static class Program
             c.DeferCleanup(() => sequence.Add("first"));
         } }).Run<int>(context, c => throw new InvalidOperationException("write failure")));
         Check(sequence.SequenceEqual(new[] { "first", "last" }) && aggregate.InnerExceptions.Count == 2, "Cleanup continues and primary error retained");
+        var formatted = ExportErrorMessage.Format(aggregate, "Assets/Source.mat");
+        var lines = formatted.Split(Environment.NewLine);
+        Check(lines.Length == 4 && lines[0] == "导出失败：Assets/Source.mat", "Export window identifies the failing asset");
+        Check(lines[1].StartsWith("1. ") && lines[1].Contains("write failure") &&
+            lines[2].StartsWith("2. ") && lines[3].Contains("cleanup failure"), "Window separates export and cleanup failures and shows the wrapped cause");
+        Check(ExportErrorMessage.Format(new ArgumentException("plain error"), "") == "plain error", "Single errors stay concise");
+        var nested = new AggregateException(new AggregateException(new Exception("nested one"), new Exception("nested two")));
+        var nestedText = ExportErrorMessage.Format(nested, "");
+        Check(nestedText.Contains("nested one") && nestedText.Contains("nested two"), "Nested aggregates keep all branches");
         context = Context();
         Fails(() => Pipeline(new DelegateExportProcessor { before = c => c.DeferCleanup(() => throw new Exception("cleanup")) }).Run(context, c => 0));
         Check(!context.Succeeded && context.Error is AggregateException, "Cleanup failure invalidates an otherwise successful export");
