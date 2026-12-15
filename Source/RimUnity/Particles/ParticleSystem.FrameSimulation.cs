@@ -34,7 +34,13 @@ public sealed partial class ParticleSystem
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var detailSchedule = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.Schedule);
 #endif
-                foreach (ParticleSystem system in frameSystems) Visit(system, Active, orderedSystems, visitState);
+                // With no edges the DFS postorder is exactly the active snapshot.
+                // Recheck every frame, including events retained after module changes.
+                bool independent = true;
+                foreach (ParticleSystem system in frameSystems)
+                    if (system.subEmitters.enabled || system.subEmissionEvents.Count != 0) { independent = false; break; }
+                if (independent) orderedSystems.AddRange(frameSystems);
+                else foreach (ParticleSystem system in frameSystems) Visit(system, Active, orderedSystems, visitState);
                 orderedSystems.Reverse();
                 //Start 只登记预热，统一完成整组预热后再读取本帧时间和位置。
                 foreach (ParticleSystem system in orderedSystems) system.Start();
@@ -68,7 +74,7 @@ public sealed partial class ParticleSystem
         {
             ParticlePhysicsWorld.BeginSimulation(activeOnly);
             foreach (ParticleSystem system in systems)
-                if ((!activeOnly || system.isActiveAndEnabled) && (system.collision.enabled || system.trigger.enabled))
+                if ((system.collision.enabled || system.trigger.enabled) && (!activeOnly || system.isActiveAndEnabled))
                     ParticlePhysicsWorld.PrepareSimulation(system.collision.enabled && system.collision.type != ParticleSystemCollisionType.Planes);
             foreach (var system in systems) system.BeginPhysicsEvents();
             for (int step = 0; step < steps; step++)
@@ -117,7 +123,7 @@ public sealed partial class ParticleSystem
         if (!included.Contains(system)) return;
         if (states.TryGetValue(system, out int state))
         {
-            if (state == 1) throw new InvalidOperationException("子发射器引用存在循环，无法确定模拟顺序。");
+            if (state == 1) throw SubEmitterCycle();
             return;
         }
         states[system] = 1;
@@ -127,4 +133,6 @@ public sealed partial class ParticleSystem
         foreach (SubEmissionEvent instance in system.subEmissionEvents) Visit(instance.child, included, ordered, states);
         states[system] = 2; ordered.Add(system);
     }
+
+    private static InvalidOperationException SubEmitterCycle() => new InvalidOperationException("子发射器引用存在循环，无法确定模拟顺序。");
 }

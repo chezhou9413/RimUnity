@@ -80,9 +80,79 @@ public sealed partial class ParticleSystem : MonoBehaviour
     //事件依赖仍有粒子或延迟发射时，整组效果仍然存活。
     public bool IsAlive(bool withChildren = true)
     {
-        foreach (ParticleSystem system in CollectSimulationSystems(withChildren, withChildren))
-            if (system.emitting || system.count > 0 || system.trailStates.Count > 0 || system.subEmissionEvents.Count > 0) return true;
-        return false;
+        if (!withChildren)
+        {
+            // The single-node graph still rejects a self edge.
+            if (subEmitters.enabled)
+                foreach (SubEmitter entry in subEmitters.entries)
+                    if (entry.system != null && entry.system == this) throw SubEmitterCycle();
+            foreach (SubEmissionEvent instance in subEmissionEvents)
+                if (ReferenceEquals(instance.child, this)) throw SubEmitterCycle();
+            return HasLiveState;
+        }
+
+        AliveQuery query = default;
+        try
+        {
+            query.Visit(this);
+            query.ScanHierarchy(gameObject, this);
+            return query.alive;
+        }
+        finally { query.Release(); }
+    }
+
+    private bool HasLiveState => emitting || count > 0 || trailStates.Count > 0 || subEmissionEvents.Count > 0;
+
+    // Hierarchy supplies roots only. External targets contribute their own edges,
+    // never their transform descendants. Even a live root must validate cycles.
+    private struct AliveQuery
+    {
+        [ThreadStatic] private static Dictionary<ParticleSystem, bool> spare;
+        private Dictionary<ParticleSystem, bool> visiting;
+        internal bool alive;
+
+        internal void ScanHierarchy(GameObject node, ParticleSystem root)
+        {
+            if (!node) return;
+            foreach (Component component in node.Components)
+                if (component is ParticleSystem system && system && !ReferenceEquals(system, root)) Visit(system);
+            foreach (Transform child in node.transform.Children) ScanHierarchy(child.gameObject, root);
+        }
+
+        internal void Visit(ParticleSystem system)
+        {
+            if (!alive) alive = system.HasLiveState;
+            bool configured = system.subEmitters.enabled && system.subEmitters.entries.Length != 0;
+            if (!configured && system.subEmissionEvents.Count == 0) return;
+            if (visiting == null)
+            {
+                visiting = spare ?? new();
+                spare = null;
+            }
+            if (!visiting.TryAdd(system, true))
+            {
+                if (visiting[system]) throw SubEmitterCycle();
+                return;
+            }
+            if (configured)
+                foreach (SubEmitter entry in system.subEmitters.entries)
+                    if (entry.system != null) Visit(entry.system);
+            foreach (SubEmissionEvent instance in system.subEmissionEvents)
+            {
+                // Destroyed targets are excluded unless already in the graph as
+                // the query root. A retained event can still close a cycle to it.
+                if (instance.child != null || (instance.child is not null && visiting.ContainsKey(instance.child)))
+                    Visit(instance.child);
+            }
+            visiting[system] = false;
+        }
+
+        internal void Release()
+        {
+            if (visiting == null) return;
+            visiting.Clear();
+            spare = visiting;
+        }
     }
 
     //先重置整个目标集合，再按父子依赖逐步模拟，结束后统一暂停。

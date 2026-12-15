@@ -11,8 +11,9 @@ public sealed partial class ParticleSystem
         stepEmitterVelocity = dt > 0 ? (emitterTo - emitterFrom) * (main.simulationSpeed / dt) : Vector3.zero;
         if (dt <= 0)
         {
-            foreach (Particle particle in particles.AsSpan(0, count))
-                CaptureParentMotion(particle, WorldPosition(particle), 0);
+            if (subEmissionEvents.Count != 0)
+                foreach (Particle particle in particles.AsSpan(0, count))
+                    CaptureParentMotion(particle, WorldPosition(particle), 0);
             AdvanceSubEmissions(0);
             previousPosition = emitterTo;
             return;

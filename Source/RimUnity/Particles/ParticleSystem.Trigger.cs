@@ -12,6 +12,7 @@ public sealed partial class ParticleSystem
 {
     public TriggerModule trigger = new();
     private readonly Dictionary<ulong, List<Collider>> triggerStates = new();
+    private bool hasTriggerEvents;
     private readonly List<TriggerRecord>[] triggerEvents = { new(), new(), new(), new() };
     private readonly Dictionary<ulong, int>[] triggerIndices = { new(), new(), new(), new() };
 
@@ -53,7 +54,11 @@ public sealed partial class ParticleSystem
     //跨帧保留重叠状态，只清掉本批次事件。
     private void ClearTriggerEvents()
     {
-        for (int i = 0; i < triggerEvents.Length; i++) { triggerEvents[i].Clear(); triggerIndices[i].Clear(); }
+        if (hasTriggerEvents)
+        {
+            for (int i = 0; i < triggerEvents.Length; i++) { triggerEvents[i].Clear(); triggerIndices[i].Clear(); }
+            hasTriggerEvents = false;
+        }
         if (!trigger.enabled) triggerStates.Clear();
         else foreach (Collider collider in trigger.colliders)
             if (collider is TerrainCollider) throw new NotSupportedException("TerrainCollider 是高度表面，不能作为粒子 Trigger 体积。");
@@ -100,6 +105,7 @@ public sealed partial class ParticleSystem
         for (int i = 0; i < number; i++) contacts[i] = colliders[i];
         int kind = (int)type;
         var record = new TriggerRecord { particle = particle, colliders = contacts };
+        hasTriggerEvents = true;
         if (triggerIndices[kind].TryGetValue(particle.identity, out int index)) triggerEvents[kind][index] = record;
         else { triggerIndices[kind].Add(particle.identity, triggerEvents[kind].Count); triggerEvents[kind].Add(record); }
         return true;
@@ -107,8 +113,7 @@ public sealed partial class ParticleSystem
 
     private void DispatchTriggerEvents()
     {
-        foreach (List<TriggerRecord> events in triggerEvents)
-            if (events.Count > 0) { ParticlePhysicsWorld.Send(gameObject, "OnParticleTrigger"); break; }
+        if (hasTriggerEvents) ParticlePhysicsWorld.Send(gameObject, "OnParticleTrigger");
     }
 
     //读取时刷新仍存活粒子的快照，避免 Enter 发生在前一小步后把位置写回旧时间。

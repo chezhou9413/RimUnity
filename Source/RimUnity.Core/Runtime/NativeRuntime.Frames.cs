@@ -29,7 +29,7 @@ public static partial class NativeRuntime
         try
         {
             //本帧已有的活动脚本先完成 Start，再进入固定更新和普通更新。
-            foreach (MonoBehaviour mono in FrameScripts) Ready(mono);
+            foreach (MonoBehaviour mono in FrameScripts) if (!mono.Started) Ready(mono);
             float step = Time.fixedDeltaTime;
             if (!float.IsFinite(step) || step <= 0) throw new InvalidOperationException("fixedDeltaTime 必须为有限正数。");
             fixedRemainder += Time.deltaTime;
@@ -40,12 +40,14 @@ public static partial class NativeRuntime
                 while (fixedRemainder >= step)
                 {
                     fixedRemainder -= step;
-                    foreach (MonoBehaviour mono in FrameScripts) if (Ready(mono)) Invoke(mono, mono.Messages.FixedUpdate);
+                    foreach (MonoBehaviour mono in FrameScripts)
+                        if ((!mono.Started || mono.Messages.FixedUpdate != null) && Ready(mono)) Invoke(mono, mono.Messages.FixedUpdate);
                     CoroutineScheduler.Step(CoroutinePhase.Fixed);
                 }
             }
             finally { Time.deltaTime = frameDelta; }
-            foreach (MonoBehaviour mono in FrameScripts) if (Ready(mono)) Invoke(mono, mono.Messages.Update);
+            foreach (MonoBehaviour mono in FrameScripts)
+                if ((!mono.Started || mono.Messages.Update != null) && Ready(mono)) Invoke(mono, mono.Messages.Update);
             CoroutineScheduler.Step(CoroutinePhase.Update);
         }
         finally { updating = false; }
@@ -73,16 +75,14 @@ public static partial class NativeRuntime
     private static bool Ready(MonoBehaviour mono)
     {
         if (!mono || !mono.isActiveAndEnabled) return false;
-        if (!mono.Started)
+        if (mono.Started) return true;
+        mono.Started = true;
+        try
         {
-            mono.Started = true;
-            try
-            {
-                IEnumerator routine = mono.Messages.Start?.Invoke(mono);
-                if (routine != null && mono && mono.gameObject.activeInHierarchy) mono.StartCoroutine(routine);
-            }
-            catch (Exception error) { Report(error, mono); }
+            IEnumerator routine = mono.Messages.Start?.Invoke(mono);
+            if (routine != null && mono && mono.gameObject.activeInHierarchy) mono.StartCoroutine(routine);
         }
+        catch (Exception error) { Report(error, mono); }
         return mono && mono.isActiveAndEnabled;
     }
     internal static void QueueDestroy(Object obj, float delay)

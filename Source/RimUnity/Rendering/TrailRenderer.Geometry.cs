@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Collections.Generic;
 
 namespace RimUnity;
@@ -88,18 +89,34 @@ public sealed partial class TrailRenderer
             vertices.Clear(); normals.Clear(); tangents.Clear(); uv.Clear(); colors.Clear(); indices.Clear(); sections.Clear();
             if (numCornerVertices < 0 || numCapVertices < 0) throw new InvalidOperationException("轨迹圆角与端帽顶点数不能为负。");
             Section first = default, last = default;
+            var points = CollectionsMarshal.AsSpan(visible);
+            int count = points.Length;
+            bool perspective = owner.alignment != LineAlignment.TransformZ && camera != null && !camera.orthographic;
+            Vector3 eye = perspective ? camera.transform.position : default;
+            Vector3 fixedFacing = owner.alignment == LineAlignment.TransformZ ? owner.transform.forward
+                : camera == null || perspective ? Vector3.forward : camera.transform.forward;
             float total = 0, distance = 0;
-            for (int i = 1; i < visible.Count; i++) total += Vector3.Distance(visible[i - 1].position, visible[i].position);
-            for (int i = 0; i < visible.Count; i++)
+            for (int i = 1; i < count; i++) total += Vector3.Distance(points[i - 1].position, points[i].position);
+            Vector3 after = default, previousSide = default;
+            float segmentLength = 0;
+            for (int i = 0; i < count; i++)
             {
-                Vector3 center = visible[i].position;
-                Vector3 before = i > 0 ? (center - visible[i - 1].position).normalized : (visible[1].position - center).normalized;
-                Vector3 after = i + 1 < visible.Count ? (visible[i + 1].position - center).normalized : before;
-                if (i > 0) distance += Vector3.Distance(visible[i - 1].position, center);
+                Vector3 center = points[i].position;
+                Vector3 before = after;
+                distance += segmentLength;
+                if (i + 1 < count)
+                {
+                    Vector3 delta = points[i + 1].position - center;
+                    segmentLength = delta.magnitude;
+                    after = segmentLength > 1e-5f ? delta / segmentLength : Vector3.zero;
+                }
+                if (i == 0) before = after;
                 float t = total > 0 ? distance / total : 0;
-                Vector3 facing = owner.alignment == LineAlignment.TransformZ ? owner.transform.forward
-                    : camera == null ? Vector3.forward : camera.orthographic ? camera.transform.forward : (center - camera.transform.position).normalized;
-                Vector3 sideBefore = Vector3.Cross(before, facing).normalized, sideAfter = Vector3.Cross(after, facing).normalized;
+                Vector3 facing = perspective ? (center - eye).normalized : fixedFacing;
+                Vector3 sideAfter = Vector3.Cross(after, facing).normalized;
+                Vector3 sideBefore = i == 0 ? sideAfter : perspective ? Vector3.Cross(before, facing).normalized : previousSide;
+                // Save the raw side before applying endpoint-specific fallbacks.
+                previousSide = sideAfter;
                 if (sideBefore.sqrMagnitude < 1e-10f) sideBefore = camera != null ? camera.transform.right : owner.transform.right;
                 if (sideAfter.sqrMagnitude < 1e-10f) sideAfter = sideBefore;
                 Vector3 miter = (sideBefore + sideAfter).normalized;
@@ -109,13 +126,25 @@ public sealed partial class TrailRenderer
                 {
                     LineTextureMode.Stretch => t,
                     LineTextureMode.Tile => distance,
-                    LineTextureMode.DistributePerSegment => i / (float)(visible.Count - 1),
+                    LineTextureMode.DistributePerSegment => i / (float)(count - 1),
                     LineTextureMode.RepeatPerSegment => i,
-                    LineTextureMode.Static => visible[i].distance,
+                    LineTextureMode.Static => points[i].distance,
                     _ => throw new NotSupportedException("不支持的轨迹贴图模式：" + owner.textureMode)
                 };
                 var section = new Section { center = center, facing = facing, side = sideAfter, direction = after, halfWidth = half, u = u, color = owner.colorGradient.Evaluate(t) };
                 float miterLength = half / Mathf.Max(.25f, Mathf.Abs(Vector3.Dot(miter, sideAfter)));
+                // Without round corners the two indices are known immediately.
+                // Round corners still generate all their triangles before the strip.
+                if (numCornerVertices == 0)
+                {
+                    Vector3 offset = miter * miterLength;
+                    int v = Vertex(section, center - offset, 0);
+                    Vertex(section, center + offset, 1);
+                    if (i > 0) { Triangle(v - 2, v - 1, v + 1); Triangle(v - 2, v + 1, v); }
+                    if (i == 0) first = section;
+                    if (i == count - 1) last = section;
+                    continue;
+                }
                 float turn = Vector3.Dot(Vector3.Cross(before, after), facing);
                 if (i > 0 && i + 1 < visible.Count && numCornerVertices > 0 && Mathf.Abs(turn) > .0001f)
                     RoundCorner(ref section, sideBefore, sideAfter, miter * miterLength, turn);
@@ -170,7 +199,7 @@ public sealed partial class TrailRenderer
                 previous = current;
             }
         }
-        private int Vertex(Section section, Vector3 point, float across)
+        private int Vertex(in Section section, Vector3 point, float across)
         {
             int index = vertices.Count; vertices.Add(point); colors.Add(section.color);
             uv.Add(new Vector2(section.u * textureScale.x, across * textureScale.y));
