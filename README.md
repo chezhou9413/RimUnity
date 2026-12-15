@@ -8,9 +8,9 @@ RimUnity 是面向 RimWorld 1.7 的 Unity 资源导出与运行框架。在 Unit
 
 ## 快速开始
 
-**当前源码版本为 0.1.28。已发布的独立模组、内置运行时和 Unity 导出工具见 [Releases](https://github.com/chezhou9413/RimUnity/releases)。**
+**当前源码版本为 0.1.29。已发布的独立模组、内置运行时和 Unity 导出工具见 [Releases](https://github.com/chezhou9413/RimUnity/releases)。**
 
-0.1.28 支持将资源打包为单个 `catalog.zip`，支持从模组目录加载内置运行时，修复切换语言后的资源和脚本重载，并优化粒子拖尾。
+0.1.29 修复 UGUI 控件拦截空格导致游戏无法暂停的问题，优化拖尾、线条和原版特效的合批，并在预制体导出失败时显示具体原因。
 
 | 接入方式 | 使用方法 |
 | --- | --- |
@@ -19,7 +19,7 @@ RimUnity 是面向 RimWorld 1.7 的 Unity 资源导出与运行框架。在 Unit
 
 **两种方式均需要 Harmony。** 从 0.1.13 起，独立版恢复提前加载，以兼容已有普通 DLL 模组；启用时固定使用独立版，内容模组应在它之后加载。未启用独立版时，选择满足内容要求的最高兼容内置版本。`References` 仅用于编译，不能额外复制到模组。没有联网检测或自动更新，支持离线游玩。
 
-RimUnity 基于 Waylith 提供兼容接口，**不包含、也不另行加载真正的 Unity 引擎**。本版功能变化详见[更新说明](Docs/zh-CN/Release-0.1.28.md)。
+RimUnity 基于 Waylith 提供兼容接口，**不包含、也不另行加载真正的 Unity 引擎**。本版功能变化详见[更新说明](Docs/zh-CN/Release-0.1.29.md)。
 
 只玩模组的玩家安装 Harmony、RimUnity 和对应内容模组即可，不需要 Unity 编辑器。制作资源的作者请先阅读[导出工具安装与第一次导出](Docs/zh-CN/ExporterSetup.md)。
 

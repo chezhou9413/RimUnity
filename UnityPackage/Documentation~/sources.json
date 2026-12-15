@@ -180,6 +180,12 @@
     "category": "原文·English"
   },
   {
+    "title": "0.1.29 Release Notes · Docs/en/Release-0.1.29.md",
+    "source": "Docs/en/Release-0.1.29.md",
+    "file": "Sources/Docs/en/Release-0.1.29.md",
+    "category": "原文·English"
+  },
+  {
     "title": "0.1.9 Preview · Validation scope · Docs/en/Release-0.1.9.md",
     "source": "Docs/en/Release-0.1.9.md",
     "file": "Sources/Docs/en/Release-0.1.9.md",
@@ -399,6 +405,12 @@
     "title": "0.1.28 更新说明 · Docs/zh-CN/Release-0.1.28.md",
     "source": "Docs/zh-CN/Release-0.1.28.md",
     "file": "Sources/Docs/zh-CN/Release-0.1.28.md",
+    "category": "原文·中文"
+  },
+  {
+    "title": "0.1.29 更新说明 · Docs/zh-CN/Release-0.1.29.md",
+    "source": "Docs/zh-CN/Release-0.1.29.md",
+    "file": "Sources/Docs/zh-CN/Release-0.1.29.md",
     "category": "原文·中文"
   },
   {
