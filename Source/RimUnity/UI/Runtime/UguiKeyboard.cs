@@ -25,7 +25,8 @@ internal static class UguiKeyboard
             KeyCode.UpArrow => MoveDirection.Up, KeyCode.DownArrow => MoveDirection.Down,
             _ => MoveDirection.None
         };
-        bool submit = ev.keyCode == KeyCode.Return || ev.keyCode == KeyCode.KeypadEnter || ev.keyCode == KeyCode.Space;
+        //输入框未消费的空格留给原版暂停快捷键。
+        bool submit = ev.keyCode == KeyCode.Return || ev.keyCode == KeyCode.KeypadEnter;
         bool cancel = ev.keyCode == KeyCode.Escape;
         if (direction == MoveDirection.None && !submit && !cancel) return;
         if (system.currentSelectedGameObject == null && !cancel)
