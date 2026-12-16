@@ -19,6 +19,12 @@ RimUnity provides its own particle simulation and simplified physics. It is not 
 
 Resources are still exported as prefab/material/dependency JSON and GLSL. Content authors do not need to write individual ShaderDefs. The framework includes ShaderDefs for built-in mappings; custom shaders are registered through the catalog.
 
+## Batching built-in effects
+
+At startup RU checks the game's map shaders, including the Mote family, Transparent and Cutout. Both `Shader.Find("MoteGlow")` and `Shader.FromEngineShader` wrapping the same native program can participate. Scene grabs, instance data and multiple passes require separate draws. RU checks the full source of MoteGlow, Mote and Transparent before allowing their instancing branches. If a game update invalidates the check, RU falls back to separate draws.
+
+Adjacent TrailRenderer and LineRenderer draws can merge when they share the same `sharedMaterial` instance, layer and compatible lighting channels. Reading `material` can create a private copy. Set gradients and widths per strip and cache separate materials for different textures or render queues.
+
 ## Limitations
 
 - Lights illuminate map cells; they do not provide per-pixel 3D point lighting, real-time shadows or a lit material pipeline. Spot, Directional, Cookie and shadow templates are rejected explicitly.

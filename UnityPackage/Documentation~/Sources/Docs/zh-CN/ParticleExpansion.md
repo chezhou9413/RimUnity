@@ -20,6 +20,12 @@
 
 资源仍按 Prefab/材质/依赖 JSON 与 GLSL 导出。内容作者不需要逐个手写 ShaderDef；内置映射的 ShaderDef 随桥接模组提供，自定义 Shader 随清单注册。
 
+## 原版特效材质合批
+
+RU 在启动时检查原版地图 Shader。使用 `Shader.Find("MoteGlow")` 或通过 `Shader.FromEngineShader` 包装同一原生程序，都可以参与合批。支持通过检查的 Mote 系列、Transparent 和 Cutout。涉及场景抓取、实例数据或多 Pass 的绘制仍独立提交。MoteGlow、Mote 和 Transparent 的实例化分支按已审核的完整源码识别，游戏更新后如无法确认安全性，会回退到独立绘制。
+
+相邻的 TrailRenderer 和 LineRenderer 需要使用同一个 `sharedMaterial` 实例、相同图层和兼容的光照通道才能合为一次提交。读取 `material` 会按需复制材质。颜色渐变和宽度可逐条设置，渲染队列或贴图不同的材质应分开缓存。
+
 ## 使用限制
 
 - 粒子 Lights 模块当前是地图格子照明，不是三维逐像素点光源；Spot/Directional/Cookie/阴影模板明确拒绝。预制体独立方向光与表面材质的支持范围见 [Shader 导出](CustomShaderConversion.md)。
