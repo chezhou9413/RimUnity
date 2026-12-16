@@ -124,7 +124,7 @@ public sealed partial class ParticleSystemRenderer
         }
         if (submittedMesh != null) AppendUploadedUV(report, submittedMesh);
         AppendNativeBindings(report, mat);
-        report.AppendLine("证据边界：以上为原生材质、Shader 布局及绘制属性块；GPU 描述符与最终像素未读回。GPU 分配存在不等于采样正确。");
+        report.AppendLine("注：以上为 CPU 侧提交的材质、Shader 布局与属性块信息，未读取 GPU 描述符或最终像素。");
         ParticleDebugWindow.Record(key, gameObject.name + " #" + GetInstanceID() + " / " + mat.name, report.ToString(), mat.engineMaterial.Id, submittedMesh?.EngineMesh.Id ?? 0);
     }
 }

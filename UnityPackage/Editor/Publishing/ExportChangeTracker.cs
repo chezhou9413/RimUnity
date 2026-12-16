@@ -137,7 +137,7 @@ namespace RimUnity.Editor
                     context = Hash(common + JsonConvert.SerializeObject(new { rootUi = entry.ui,
                         ui = sources.Where(p => ui.Contains(p)).ToArray() })),
                     uncertain = opaqueProcessor || sources.Any(Dirty),
-                    uncertaintyReason = opaqueProcessor ? "自定义处理器未声明外部输入指纹" : sources.Any(Dirty) ? "源资源尚未保存" : null,
+                    uncertaintyReason = opaqueProcessor ? "自定义导出处理器未声明外部输入依赖" : sources.Any(Dirty) ? "源资源尚未保存" : null,
                     sources = sources.ToDictionary(p => p, SourceHash, StringComparer.OrdinalIgnoreCase)
                 };
             }).ToArray();

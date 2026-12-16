@@ -82,6 +82,6 @@ internal static class RigidbodyContacts
     private static void ValidateMesh(Collider collider, Rigidbody body)
     {
         if (Dynamic(body) && collider is MeshCollider { convex: false })
-            throw new NotSupportedException("动态非凸 MeshCollider 尚需凸体分解；请提供凸网格或静态网格。");
+            throw new NotSupportedException("动态刚体不支持非凸 MeshCollider，请勾选 Convex 或改为静态碰撞体。");
     }
 }

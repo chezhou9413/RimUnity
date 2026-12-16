@@ -63,7 +63,7 @@ public sealed partial class ParticleSystem
     //帧更新、显式模拟和预热共用出生偏移与子系统时钟换算。
     private static void AdvanceSystems(List<ParticleSystem> systems, bool fixedTimeStep, bool activeOnly)
     {
-        if (coordinatedStep) throw new InvalidOperationException("粒子正在推进，不能在同一步内再次调用 Simulate 或预热。");
+        if (coordinatedStep) throw new InvalidOperationException("粒子系统正在更新中，不能重入调用 Simulate 或预热。");
         float maximum = 0;
         foreach (ParticleSystem system in systems) maximum = Math.Max(maximum, system.frameDelta);
         //Use the same representable float step as callers; multiplying a float

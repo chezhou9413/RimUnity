@@ -47,14 +47,14 @@ internal static partial class MemoryAttributionCapture
         else
         {
             GpuMemoryTracker.CollectAll(allocations);
-            notes.Add("宿主纹理分配注册表不可用：内存位置显示未知，未按资源尺寸估算。");
+            notes.Add("引擎纹理分配注册表不可用，内存位置将显示为未知。");
         }
         var hints = CatalogHints(sources, notes);
         var rows = new List<MemoryAttribution.Row>(allocations.Count);
         var seen = new HashSet<GpuMemoryTracker.AllocKey>();
         foreach (var item in allocations)
         {
-            if (!seen.Add(item.Id)) throw new InvalidOperationException("分配快照出现重复句柄，已停止归责以免重复计算。");
+            if (!seen.Add(item.Id)) throw new InvalidOperationException("分配快照中出现重复句柄，已停止统计以免重复计算。");
             string category = item.Category.ToString();
             var owner = MemoryAttribution.Resolve(item.Name, category, sources);
             if (hints.TryGetValue(item.Id, out var hint))
@@ -77,9 +77,9 @@ internal static partial class MemoryAttributionCapture
                     (ulong)budget.Usage, (ulong)budget.Statistics.AllocationBytes, (ulong)budget.Statistics.BlockBytes));
             }
         }
-        notes.Add("来源表示资源提供方，不表示是谁触发加载；共享图集不拆分给模组。");
-        notes.Add("设备本地/系统内存表示 Vulkan 分配的内存类型，不保证驱动当下物理驻留；缓冲区等无法确认的位置保留未知。");
-        notes.Add("资源快照与堆预算依次读取，不强制 GPU 空闲；驱动预算、VMA 块预留与资源分配是不同口径，不要求相等。");
+        notes.Add("来源仅表示资源提供方，不代表加载触发方；共享图集不拆分到单个模组。");
+        notes.Add("“设备本地”与“系统内存”为 Vulkan 分配类型，不代表当前物理驻留；无法确认位置的缓冲保持“未知”。");
+        notes.Add("资源快照与堆预算依次读取；驱动预算、VMA 块预留与资源分配统计口径不同，数值不必相等。");
         watch.Stop();
         return new(utc, watch.Elapsed.TotalMilliseconds, rows.ToArray(), heaps.ToArray(), notes.ToArray());
     }
@@ -103,7 +103,7 @@ internal static partial class MemoryAttributionCapture
                             hints[new(gpu.Image.VkHandle, true)] = owner;
                     }
         }
-        else notes.Add("宿主纹理来源注册表不可用：仅使用分配标签和已缓存资源的路径证据。");
+        else notes.Add("引擎纹理来源注册表不可用，仅依据分配标签和已缓存资源路径归属。");
         if (Read(typeof(Assets.AssetLoader), "Catalogs") is not IDictionary catalogs) return hints;
         int unloaded = 0;
         foreach (DictionaryEntry catalog in catalogs)
@@ -126,7 +126,7 @@ internal static partial class MemoryAttributionCapture
                 else hints[key] = owner;
             }
         }
-        notes.Add("已缓存但没有 GPU 分配的 RimUnity 纹理引用：" + unloaded + "；不计入分配字节（不是全游戏未上传纹理总数）。");
+        notes.Add("已缓存但尚未分配 GPU 资源的 RimUnity 纹理引用：" + unloaded + "（不计入分配字节）。");
         return hints;
     }
 }

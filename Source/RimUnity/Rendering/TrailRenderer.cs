@@ -51,9 +51,24 @@ public sealed partial class TrailRenderer : MonoBehaviour
             throw new InvalidOperationException("TrailRenderer 的 time 和 minVertexDistance 必须为有限非负数。");
         elapsed += dt;
         if (time == 0) { Clear(); return; }
-        if (emitting && (points.Count == 0 || Vector3.Distance(points[^1].position, transform.position) >= Math.Max(.00001f, minVertexDistance))) AddPosition(transform.position);
+        if (emitting)
+        {
+            Vector3 head = transform.position;
+            if (points.Count == 0) AppendPoint(head);
+            else
+            {
+                float distance = Vector3.Distance(points[^1].position, head);
+                if (distance >= Math.Max(.00001f, minVertexDistance))
+                {
+                    emittedDistance += distance;
+                    AppendPoint(head);
+                }
+            }
+        }
         float cutoff = elapsed - time;
-        while (points.Count > 1 && points[1].birth <= cutoff) points.RemoveAt(0);
+        int expired = 0;
+        while (expired + 1 < points.Count && points[expired + 1].birth <= cutoff) expired++;
+        if (expired != 0) points.RemoveRange(0, expired);
         if (points.Count == 1 && points[0].birth < cutoff) points.Clear();
         if (autodestruct && hadPoints && points.Count == 0) Destroy(gameObject);
     }
@@ -81,6 +96,10 @@ public sealed partial class TrailRenderer : MonoBehaviour
     public void AddPosition(Vector3 value)
     {
         if (points.Count > 0) emittedDistance += Vector3.Distance(points[^1].position, value);
+        AppendPoint(value);
+    }
+    private void AppendPoint(Vector3 value)
+    {
         points.Add(new TrailPoint { position = value, birth = elapsed, distance = emittedDistance }); hadPoints = true;
     }
     public void AddPositions(Vector3[] values) { ArgumentNullException.ThrowIfNull(values); foreach (Vector3 value in values) AddPosition(value); }

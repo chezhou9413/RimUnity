@@ -177,5 +177,15 @@ public sealed partial class ParticleSystem : MonoBehaviour
         Array.Resize(ref particles, main.maxParticles); count = Math.Min(count, main.maxParticles);
     }
     private float Random01() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (rng & 0xFFFFFF) / 16777216f; }
-    internal static float Random(uint seed, uint salt) { uint v = seed ^ (salt * 0x9e3779b9u); v ^= v >> 16; v *= 0x7feb352du; v ^= v >> 15; return (v & 0xFFFFFF) / 16777216f; }
+    internal static float Random(uint seed, uint salt)
+        => (MixRandom(seed ^ RandomSalt(salt)) & 0xFFFFFFu) / 16777216f;
+
+    internal static uint RandomSalt(uint salt) => unchecked(salt * 0x9e3779b9u);
+
+    internal static uint MixRandom(uint v)
+    {
+        v ^= v >> 16;
+        v = unchecked(v * 0x7feb352du);
+        return v ^ (v >> 15);
+    }
 }

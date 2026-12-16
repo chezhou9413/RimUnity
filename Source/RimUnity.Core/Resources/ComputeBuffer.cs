@@ -16,7 +16,7 @@ public sealed class ComputeBuffer : IDisposable
     public int stride { get; }
     public ComputeBuffer(int count, int stride)
     {
-        if (count <= 0 || stride <= 0 || stride % 4 != 0) throw new ArgumentOutOfRangeException(nameof(count), "数量必须为正数，步长必须是四的正整数倍。");
+        if (count <= 0 || stride <= 0 || stride % 4 != 0) throw new ArgumentOutOfRangeException(nameof(count), "数量必须为正数，步长必须是 4 的正整数倍。");
         this.count = count; this.stride = stride;
     }
     //不变的网格权重只上传一次，使用宿主延迟释放的独立 GPU 缓冲。

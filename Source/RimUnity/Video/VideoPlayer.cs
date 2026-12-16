@@ -145,7 +145,7 @@ public sealed class VideoPlayer : MonoBehaviour
     public AudioSource GetTargetAudioSource(ushort index) { CheckTrack(index); return targetAudioSource; }
     private void ApplySettings()
     {
-        if (audioOutputMode == VideoAudioOutputMode.APIOnly) throw new NotSupportedException("视频原始音频回调尚未接通。");
+        if (audioOutputMode == VideoAudioOutputMode.APIOnly) throw new NotSupportedException("暂不支持视频原始音频回调（APIOnly）。");
         player.Looping = isLooping; player.SkipOnDrop = skipOnDrop;
         bool routed = audioOutputMode == VideoAudioOutputMode.AudioSource;
         player.AudioEnabled = audioTrackEnabled && (audioOutputMode == VideoAudioOutputMode.Direct || routed && targetAudioSource);

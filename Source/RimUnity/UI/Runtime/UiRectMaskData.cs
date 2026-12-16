@@ -38,7 +38,7 @@ internal static class UiRectMaskData
             foreach (var mask in rectMasks)
                 if (!CoveredByClip(entry, mask)) shaderCount++;
         if (shaderCount == 0) { if (material != null && material.HasProperty("_UiRectMaskCount")) material.SetFloat("_UiRectMaskCount", 0); return material; }
-        if (shaderCount > 8) throw new NotSupportedException("RectMask2D 嵌套不能超过八层。");
+        if (shaderCount > 8) throw new NotSupportedException("RectMask2D 嵌套不能超过 8 层。");
         material ??= UiMaskData.DefaultMaterial();
         if (!material.HasProperty("_UiRectMaskCount")) throw new NotSupportedException("UI Shader 缺少 RectMask2D 裁切入口：" + material.shader.name);
         material.SetFloat("_UiRectMaskCount", shaderCount);

@@ -8,7 +8,7 @@ internal static class Program
     static void Main(string[] args)
     {
         // Resolve the actual runtime/game assemblies; no replacement engine types.
-        var directories = args.Select(Path.GetFullPath).ToArray();
+        var directories = args.Where(arg => arg != "--baseline").Select(Path.GetFullPath).ToArray();
         AssemblyLoadContext.Default.Resolving += (_, name) => {
             foreach (string directory in directories) {
                 string path = Path.Combine(directory, name.Name + ".dll");
@@ -17,6 +17,7 @@ internal static class Program
             return null;
         };
         Run();
+        ShapeCurveChecks.Run(args.Contains("--baseline"));
     }
 
     static void Require(bool condition, string message)

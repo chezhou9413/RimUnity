@@ -20,7 +20,14 @@ public struct Vector3 : IEquatable<Vector3>
     public static Vector3 back => new(0, 0, -1);
     public readonly float sqrMagnitude => x * x + y * y + z * z;
     public readonly float magnitude => MathF.Sqrt(sqrMagnitude);
-    public readonly Vector3 normalized => magnitude > 1e-5f ? this / magnitude : zero;
+    public readonly Vector3 normalized
+    {
+        get
+        {
+            float m = magnitude;
+            return m > 1e-5f ? this / m : zero;
+        }
+    }
     public void Normalize() => this = normalized;
     public void Set(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
     public static Vector3 Normalize(Vector3 value) => value.normalized;
@@ -33,7 +40,12 @@ public struct Vector3 : IEquatable<Vector3>
     public static Vector3 Min(Vector3 a, Vector3 b) => new(MathF.Min(a.x, b.x), MathF.Min(a.y, b.y), MathF.Min(a.z, b.z));
     public static Vector3 Max(Vector3 a, Vector3 b) => new(MathF.Max(a.x, b.x), MathF.Max(a.y, b.y), MathF.Max(a.z, b.z));
     public static Vector3 ClampMagnitude(Vector3 value, float max) => value.sqrMagnitude > max * max ? value.normalized * max : value;
-    public static Vector3 MoveTowards(Vector3 a, Vector3 b, float delta) => Distance(a, b) <= delta ? b : a + (b - a).normalized * delta;
+    public static Vector3 MoveTowards(Vector3 a, Vector3 b, float delta)
+    {
+        Vector3 direction = b - a;
+        float m = direction.magnitude;
+        return m <= delta ? b : a + (m > 1e-5f ? direction / m : zero) * delta;
+    }
     public static float Angle(Vector3 a, Vector3 b) => a.sqrMagnitude * b.sqrMagnitude < 1e-15f ? 0 : MathF.Acos(Math.Clamp(Dot(a, b) / MathF.Sqrt(a.sqrMagnitude * b.sqrMagnitude), -1, 1)) * Mathf.Rad2Deg;
     public static Vector3 Project(Vector3 a, Vector3 normal) => normal.sqrMagnitude < 1e-15f ? zero : normal * (Dot(a, normal) / normal.sqrMagnitude);
     public static Vector3 ProjectOnPlane(Vector3 a, Vector3 normal) => a - Project(a, normal);

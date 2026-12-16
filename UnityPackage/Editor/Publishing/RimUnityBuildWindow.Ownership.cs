@@ -61,7 +61,7 @@ namespace RimUnity.Editor
                 }
                 profile.resourceOwners = owners.ToArray();
                 SaveOwnership(); SavePreset(); RefreshEntries();
-                Log("已迁移 " + selected.Length + " 项 AB 归属 → " + mapping.bundle + "；完整发布后内容只保存在目标模组。依赖声明由使用者维护。");
+                Log("已将 " + selected.Length + " 项资源归属迁移至 " + mapping.bundle + "；完整发布后资源将只输出到目标模组，请记得在 About.xml 中补充模组依赖。");
             }
             catch
             {

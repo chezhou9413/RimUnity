@@ -81,9 +81,9 @@ public sealed partial class ParticleSystem
         public float remainingLifetime, startLifetime;
         public uint randomSeed;
         public Vector3 animatedVelocity => moduleVelocity;
-        public Vector3 totalVelocity => velocity + moduleVelocity;
-        public float startSize { get => startSize3D.x; set => startSize3D = Vector3.one * value; }
-        public float rotation { get => rotation3D.z; set => rotation3D = new Vector3(0, 0, value); }
+        public readonly Vector3 totalVelocity => velocity + moduleVelocity;
+        public float startSize { readonly get => startSize3D.x; set => startSize3D = Vector3.one * value; }
+        public float rotation { readonly get => rotation3D.z; set => rotation3D = new Vector3(0, 0, value); }
         public float angularVelocity { get => angularVelocity3D.z; set => angularVelocity3D = new Vector3(0, 0, value); }
         public Color32 GetCurrentColor(ParticleSystem system) => system.ColorAt(this);
         public float GetCurrentSize(ParticleSystem system) => system.SizeAt(this).x;

@@ -91,14 +91,14 @@ public class Object
             var copy = component.gameObject.CloneFactory();
             return (T)(Object)copy.GetComponents(component.GetType())[index];
         }
-        throw new NotSupportedException("请从 PrefabLoader.Load 返回的根模板实例化；此对象未注册克隆工厂。");
+        throw new NotSupportedException("此对象无法直接实例化，请使用 PrefabLoader.Load 返回的预制体根对象。");
     }
     public static T Instantiate<T>(T original, Transform parent, bool worldPositionStays = false) where T : Object
     {
         using var transaction = Runtime.NativeRuntime.DeferLifecycle();
         T result = Instantiate(original);
         GameObject go = result is Component component ? component.gameObject : result as GameObject;
-        if (go == null) throw new NotSupportedException("挂接父节点需要 GameObject 或组件模板。");
+        if (go == null) throw new NotSupportedException("指定父节点实例化时，目标必须是 GameObject 或组件。");
         go.transform.SetParent(parent, worldPositionStays);
         return result;
     }
@@ -107,7 +107,7 @@ public class Object
         using var transaction = Runtime.NativeRuntime.DeferLifecycle();
         T result = Instantiate(original);
         GameObject go = result is Component component ? component.gameObject : result as GameObject;
-        if (go == null) throw new NotSupportedException("设置空间位置需要 GameObject 或组件模板。");
+        if (go == null) throw new NotSupportedException("指定位置实例化时，目标必须是 GameObject 或组件。");
         go.transform.SetPositionAndRotation(position, rotation);
         return result;
     }

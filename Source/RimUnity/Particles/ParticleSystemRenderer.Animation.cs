@@ -6,7 +6,7 @@ namespace RimUnity;
 public sealed partial class ParticleSystemRenderer
 {
     //每轮重新采样帧曲线，循环次数不能直接乘在非线性曲线的结果上。
-    private Rect UV(ParticleSystem system, ParticleSystem.Particle particle)
+    private Rect UV(ParticleSystem system, in ParticleSystem.Particle particle)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var particleDetailScope = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.Atlas);
@@ -24,8 +24,9 @@ public sealed partial class ParticleSystemRenderer
         switch (module.timeMode)
         {
             case ParticleSystemAnimationTimeMode.Lifetime:
-                float time = Mathf.Repeat(ParticleSystem.Age(particle) * module.cycleCount, 1);
-                if (ParticleSystem.Age(particle) == 1 && module.cycleCount > 0) time = 1 - 1e-6f;
+                float age = ParticleSystem.Age(particle);
+                float time = Mathf.Repeat(age * module.cycleCount, 1);
+                if (age == 1 && module.cycleCount > 0) time = 1 - 1e-6f;
                 phase = module.frameOverTime.Evaluate(time, ParticleSystem.Random(particle.randomSeed, 92));
                 break;
             case ParticleSystemAnimationTimeMode.Speed:
@@ -64,7 +65,7 @@ public sealed partial class ParticleSystemRenderer
     //Facing 逐粒子面向观察点，Velocity 沿真实世界速度确定朝向。
     private Quaternion BillboardAlignment(ParticleSystem system, in ParticleCameraState cameraState, Vector3 center, Vector3 worldVelocity)
     {
-        if (alignment == ParticleSystemRenderSpace.Local) return system.transform.rotation;
+        if (alignment == ParticleSystemRenderSpace.Local) return cameraState.LocalRotation ?? system.transform.rotation;
         if (alignment == ParticleSystemRenderSpace.World) return Quaternion.identity;
         return alignment switch
         {

@@ -32,7 +32,7 @@ internal sealed partial class LabWindow
             if (bloom != lab.StressBloom) { lab.Sampler.Stop("改变测试场 Bloom", export: true); lab.StressBloom = bloom; }
             y += bloomHeight + 8;
 
-            Label("内置混合 v2：12 组 × 4 实例，固定种子和位置，预热 12 秒后采样 60 秒。覆盖常见绘制、模拟空间、拖尾、曲线、噪声、图集、复杂顶点流及出生子发射器。粒子有固定上限，数量仍随周期及帧间隔小幅变化。", width, ref y);
+            Label("内置混合 v2：12 组 × 4 实例，固定种子和位置，预热 12 秒后采样 60 秒，覆盖常见绘制、拖尾、曲线、噪声、图集、顶点流与子发射器。", width, ref y);
         }
         Label("勾选要测试的特效后应用参数。多项特效按列表顺序分配给实例；重新开始会清空旧实例。", width, ref y);
         float modeHeight = Math.Max(row, Text.CalcHeight("固定数量常驻循环（稳定负载）", width - 34) + 8);
@@ -42,7 +42,7 @@ internal sealed partial class LabWindow
         if (fixedInstances)
         {
             Slider("填满后的预热时间（秒）", ref warmup, 0, 60, 1, width, row, ref y);
-            Label("一次建立固定实例，位置与粒子随机种子可重复。将克隆中的普通发射器设为循环；子发射器保持事件驱动。粒子数量仍随特效周期变化，脚本自行禁用或销毁实例会停止测试。", width, ref y);
+            Label("一次性创建固定数量实例（位置与随机种子固定），普通发射器自动循环，子发射器保持事件触发；若脚本自行禁用或销毁实例则停止测试。", width, ref y);
         }
         else
         {
@@ -123,6 +123,6 @@ internal sealed partial class LabWindow
         }
         Label(lab.Status, width, ref y);
         Label("常规采样最多保留 36000 帧，达到上限也会停止并导出。退出场景自动停止采样、移除临时探针并清理实例。测试地图不允许保存。", width, ref y);
-        Label("CPU 阶段只在采样期间记录，默认开启；仅 Bridge 模式可用于对照内部阶段探针；关闭模式没有 Bridge 计时。报告分别记录进程分配、主线程分配和已覆盖阶段分配。阶段时间是 CPU 调用耗时，包含宿主 API 和脚本；不是 GPU 时间。详细探针报告也保存在 RimUnityReports 目录。", width, ref y);
+        Label("CPU 阶段默认在采样期间记录（仅 Bridge 模式可用于对照探针开销，关闭模式不计 Bridge 耗时）。阶段耗时为 CPU 耗时，不含 GPU 时间；报告保存在 RimUnityReports 目录。", width, ref y);
     }
 }

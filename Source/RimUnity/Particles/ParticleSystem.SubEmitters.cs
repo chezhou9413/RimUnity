@@ -49,7 +49,7 @@ public sealed partial class ParticleSystem
     }
 
     //空目标槽保留在模块中，但不触发事件，也不消耗概率随机数。
-    private void SubEmit(Particle parent, int type, float offset = 0)
+    private void SubEmit(in Particle parent, int type, float offset = 0)
     {
         if (!subEmitters.enabled) return;
         foreach (var item in subEmitters.entries)

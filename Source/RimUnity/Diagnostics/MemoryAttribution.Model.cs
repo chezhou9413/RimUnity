@@ -8,8 +8,8 @@ namespace RimUnity.Diagnostics;
 internal static class MemoryAttribution
 {
     internal const string Unknown = "未归属";
-    internal const string Shared = "共享 / 动态资源（未归责）";
-    internal const string Builtin = "原版 / 宿主内置（未细分 DLC）";
+    internal const string Shared = "共享 / 动态资源（未归属）";
+    internal const string Builtin = "原版 / 引擎内置（未区分 DLC）";
     internal sealed record Source(string Id, string Name, string Root);
     internal sealed record Row(string Owner, string Name, string Category, long Bytes,
         string Placement, string Evidence, string Detail, string Handle);
@@ -31,7 +31,7 @@ internal static class MemoryAttribution
     internal static (string Owner, string Evidence) Resolve(string path, string category, Source[] sources)
     {
         string name = Normalize(path);
-        if (name.Split('/').Any(x => x == ".." || x == ".")) return (Unknown, "路径包含相对跳转，拒绝猜测");
+        if (name.Split('/').Any(x => x == ".." || x == ".")) return (Unknown, "路径包含相对目录，无法归属");
         var absolute = sources.Where(x => name.StartsWith(Normalize(x.Root) + "/", StringComparison.OrdinalIgnoreCase)).ToArray();
         if (absolute.Length > 0)
         {
@@ -47,8 +47,8 @@ internal static class MemoryAttribution
         if (relative.Length == 1) return (relative[0].Name + " [" + relative[0].Id + "]", "分配标签中的内容根目录前缀");
         if (relative.Length > 1) return (Unknown, "内容根目录名重复，来源不唯一");
         if (category is "Atlas" or "RenderTarget" or "DynamicDraw" or "UniformBuffer" or "ComputeBuffer" or "Staging" or "MeshVertex" or "MeshIndex" or "Font" or "UITexture")
-            return (Shared, "共享或动态生成的分配；不推断触发它的模组");
-        return (Unknown, "无可验证的来源路径");
+            return (Shared, "共享或动态分配，无法归属到单个模组");
+        return (Unknown, "无可用来源路径");
     }
 
     internal static string Size(long bytes) => bytes >= 1024L * 1024 * 1024

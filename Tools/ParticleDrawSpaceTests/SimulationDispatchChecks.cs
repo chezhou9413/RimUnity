@@ -161,8 +161,8 @@ internal static class SimulationDispatchChecks
                 throw new Exception("Retained event stopped advancing/emitting after the module was disabled");
             var particles = new ParticleSystem.Particle[1];
             if (parent.GetParticles(particles) != 1) throw new Exception("Moving parent disappeared");
-            var world = (Vector3)typeof(ParticleSystem).GetMethod("WorldPosition", Fields, null,
-                new[] { typeof(ParticleSystem.Particle) }, null).Invoke(parent, new object[] { particles[0] });
+            var world = (Vector3)typeof(ParticleSystem).GetMethods(Fields).Single(m =>
+                m.Name == "WorldPosition" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType != typeof(Vector3)).Invoke(parent, new object[] { particles[0] });
             if (Field<Vector3>(retained, "position") != world || world == position
                 || Field<ParticleSystem.Particle>(retained, "parent").position != particles[0].position)
                 throw new Exception("Retained event lost its moving parent's final trajectory");

@@ -38,7 +38,7 @@ public sealed partial class ParticleSystem
         float random = Random(randomSeed, 142);
         if (speed.mode == ParticleSystemCurveMode.Constant || speed.mode == ParticleSystemCurveMode.TwoConstants)
             return speed.Evaluate(0, random) * seconds;
-        if (main.duration <= 0) throw new InvalidOperationException("形状速度曲线要求正的系统时长。");
+        if (main.duration <= 0) throw new InvalidOperationException("形状发射速度曲线要求 duration 大于 0。");
         float cycles = seconds / main.duration;
         if (!main.loop && cycles > 1)
             return CurveArea(speed, 1, random) * main.duration + speed.Evaluate(1, random) * (seconds - main.duration);
@@ -51,13 +51,11 @@ public sealed partial class ParticleSystem
     {
         if (end <= 0) return 0;
         float area = 0, from = 0;
-        Keyframe[] min = curve.curveMin?.keys ?? Array.Empty<Keyframe>();
-        Keyframe[] max = curve.curveMax?.keys ?? Array.Empty<Keyframe>();
+        int minIndex = 0, maxIndex = 0;
         while (from < end)
         {
-            float to = end;
-            foreach (Keyframe key in min) if (key.time > from && key.time < to) to = key.time;
-            foreach (Keyframe key in max) if (key.time > from && key.time < to) to = key.time;
+            float to = NextBoundary(curve.curveMin, ref minIndex, from, end);
+            to = NextBoundary(curve.curveMax, ref maxIndex, from, to);
             //加权切线不一定是时间上的三次多项式，细分后仍按真实 Evaluate 采样。
             const int intervals = 8;
             float halfStep = (to - from) / (2 * intervals);
@@ -69,5 +67,18 @@ public sealed partial class ParticleSystem
             from = to;
         }
         return area;
+    }
+
+    // 关键点按时间排序。仅在这次积分中推进两个游标，避免每次出生复制 keys 数组。
+    private static float NextBoundary(AnimationCurve curve, ref int index, float from, float end)
+    {
+        if (curve == null) return end;
+        while (index < curve.length)
+        {
+            float time = curve[index].time;
+            if (time > from) return time < end ? time : end;
+            index++;
+        }
+        return end;
     }
 }

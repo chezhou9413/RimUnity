@@ -59,6 +59,7 @@ public sealed partial class TrailRenderer
         private readonly List<(int inMinus, int inPlus, int outMinus, int outPlus)> sections = new();
 
         internal readonly List<TrailPoint> visible = new();
+        internal bool closed;
         private Vector2 textureScale;
         private bool generateLightingData;
         private int numCornerVertices, numCapVertices;
@@ -74,11 +75,18 @@ public sealed partial class TrailRenderer
 
         public void Dispose()
         {
+            closed = false;
             visible.Clear();
             spare = this;
         }
 
         internal static void ClearCache() => spare = null;
+
+        private static Span<T> Reserve<T>(List<T> list, int count) where T : unmanaged
+        {
+            CollectionsMarshal.SetCount(list, count);
+            return CollectionsMarshal.AsSpan(list);
+        }
 
         internal void Build(TrailRenderer owner, Camera camera)
         {
@@ -90,34 +98,63 @@ public sealed partial class TrailRenderer
             if (numCornerVertices < 0 || numCapVertices < 0) throw new InvalidOperationException("轨迹圆角与端帽顶点数不能为负。");
             Section first = default, last = default;
             var points = CollectionsMarshal.AsSpan(visible);
-            int count = points.Length;
+            int count = closed ? points.Length - 1 : points.Length;
             bool perspective = owner.alignment != LineAlignment.TransformZ && camera != null && !camera.orthographic;
             Vector3 eye = perspective ? camera.transform.position : default;
             Vector3 fixedFacing = owner.alignment == LineAlignment.TransformZ ? owner.transform.forward
                 : camera == null || perspective ? Vector3.forward : camera.transform.forward;
             float total = 0, distance = 0;
-            for (int i = 1; i < count; i++) total += Vector3.Distance(points[i - 1].position, points[i].position);
-            Vector3 after = default, previousSide = default;
+            // Visible points are disposable copies. Clipping has consumed birth;
+            // reuse that slot for the outgoing length without changing Static UVs.
+            for (int i = 1; i < points.Length; i++)
+            {
+                float length = Vector3.Distance(points[i - 1].position, points[i].position);
+                points[i - 1].birth = length;
+                total += length;
+            }
+            Span<Vector3> positions = default, lighting = default;
+            Span<Vector4> tangent = default;
+            Span<Vector2> coordinates = default;
+            Span<Color> tint = default;
+            Span<int> triangles = default;
+            if (numCornerVertices == 0 && count > 0)
+            {
+                int size = checked(count * 2);
+                positions = Reserve(vertices, size);
+                coordinates = Reserve(uv, size);
+                tint = Reserve(colors, size);
+                triangles = Reserve(indices, checked((count - 1) * 6));
+                if (generateLightingData)
+                {
+                    lighting = Reserve(normals, size);
+                    tangent = Reserve(tangents, size);
+                }
+            }
+            Vector3? fallbackRight = null;
+            Vector3 after = closed ? (points[0].position - points[count - 1].position).normalized : default;
+            Vector3 previousSide = default;
             float segmentLength = 0;
             for (int i = 0; i < count; i++)
             {
                 Vector3 center = points[i].position;
                 Vector3 before = after;
                 distance += segmentLength;
-                if (i + 1 < count)
+                if (i + 1 < points.Length)
                 {
                     Vector3 delta = points[i + 1].position - center;
-                    segmentLength = delta.magnitude;
+                    segmentLength = points[i].birth;
                     after = segmentLength > 1e-5f ? delta / segmentLength : Vector3.zero;
                 }
-                if (i == 0) before = after;
+                if (i == 0 && !closed) before = after;
                 float t = total > 0 ? distance / total : 0;
                 Vector3 facing = perspective ? (center - eye).normalized : fixedFacing;
                 Vector3 sideAfter = Vector3.Cross(after, facing).normalized;
-                Vector3 sideBefore = i == 0 ? sideAfter : perspective ? Vector3.Cross(before, facing).normalized : previousSide;
+                Vector3 sideBefore = i == 0 && !closed ? sideAfter
+                    : perspective || i == 0 ? Vector3.Cross(before, facing).normalized : previousSide;
                 // Save the raw side before applying endpoint-specific fallbacks.
                 previousSide = sideAfter;
-                if (sideBefore.sqrMagnitude < 1e-10f) sideBefore = camera != null ? camera.transform.right : owner.transform.right;
+                if (sideBefore.sqrMagnitude < 1e-10f)
+                    sideBefore = fallbackRight ??= camera != null ? camera.transform.right : owner.transform.right;
                 if (sideAfter.sqrMagnitude < 1e-10f) sideAfter = sideBefore;
                 Vector3 miter = (sideBefore + sideAfter).normalized;
                 if (miter.sqrMagnitude < 1e-10f) miter = sideAfter;
@@ -126,7 +163,7 @@ public sealed partial class TrailRenderer
                 {
                     LineTextureMode.Stretch => t,
                     LineTextureMode.Tile => distance,
-                    LineTextureMode.DistributePerSegment => i / (float)(count - 1),
+                    LineTextureMode.DistributePerSegment => i / (float)(points.Length - 1),
                     LineTextureMode.RepeatPerSegment => i,
                     LineTextureMode.Static => points[i].distance,
                     _ => throw new NotSupportedException("不支持的轨迹贴图模式：" + owner.textureMode)
@@ -138,15 +175,29 @@ public sealed partial class TrailRenderer
                 if (numCornerVertices == 0)
                 {
                     Vector3 offset = miter * miterLength;
-                    int v = Vertex(section, center - offset, 0);
-                    Vertex(section, center + offset, 1);
-                    if (i > 0) { Triangle(v - 2, v - 1, v + 1); Triangle(v - 2, v + 1, v); }
+                    int v = i * 2;
+                    positions[v] = center - offset; positions[v + 1] = center + offset;
+                    tint[v] = tint[v + 1] = section.color;
+                    float scaledU = u * textureScale.x;
+                    coordinates[v] = new(scaledU, 0f * textureScale.y);
+                    coordinates[v + 1] = new(scaledU, 1f * textureScale.y);
+                    if (generateLightingData)
+                    {
+                        lighting[v] = lighting[v + 1] = -facing;
+                        tangent[v] = tangent[v + 1] = new Vector4(after.x, after.y, after.z, 1);
+                    }
+                    if (i > 0)
+                    {
+                        int j = (i - 1) * 6;
+                        triangles[j] = v - 2; triangles[j + 1] = v + 1; triangles[j + 2] = v - 1;
+                        triangles[j + 3] = v - 2; triangles[j + 4] = v; triangles[j + 5] = v + 1;
+                    }
                     if (i == 0) first = section;
                     if (i == count - 1) last = section;
                     continue;
                 }
                 float turn = Vector3.Dot(Vector3.Cross(before, after), facing);
-                if (i > 0 && i + 1 < visible.Count && numCornerVertices > 0 && Mathf.Abs(turn) > .0001f)
+                if ((closed || (i > 0 && i + 1 < count)) && Mathf.Abs(turn) > .0001f)
                     RoundCorner(ref section, sideBefore, sideAfter, miter * miterLength, turn);
                 else
                 {
@@ -154,7 +205,7 @@ public sealed partial class TrailRenderer
                     section.inPlus = section.outPlus = Vertex(section, center + miter * miterLength, 1);
                 }
                 if (i == 0) first = section;
-                if (i == visible.Count - 1) last = section;
+                if (i == count - 1) last = section;
                 sections.Add((section.inMinus, section.inPlus, section.outMinus, section.outPlus));
             }
             for (int i = 1; i < sections.Count; i++)
@@ -162,7 +213,29 @@ public sealed partial class TrailRenderer
                 var a = sections[i - 1]; var b = sections[i];
                 Triangle(a.outMinus, a.outPlus, b.inPlus); Triangle(a.outMinus, b.inPlus, b.inMinus);
             }
-            if (numCapVertices > 0) { Cap(first, true); Cap(last, false); }
+            if (closed) CloseLoop(first, last, owner, total);
+            else if (numCapVertices > 0) { Cap(first, true); Cap(last, false); }
+        }
+
+        // 复制首个截面的入边以独立存放末端 UV 和颜色。共用首点宽度和方向，接缝处不生成端帽。
+        private void CloseLoop(Section first, Section last, TrailRenderer owner, float total)
+        {
+            if (numCornerVertices == 0)
+            {
+                first.inMinus = 0; first.inPlus = 1;
+                last.outMinus = vertices.Count - 2; last.outPlus = vertices.Count - 1;
+            }
+            first.u = owner.textureMode switch
+            {
+                LineTextureMode.Tile => total,
+                LineTextureMode.RepeatPerSegment => visible.Count - 1,
+                _ => 1
+            };
+            first.color = owner.colorGradient.Evaluate(1);
+            int minus = Vertex(first, vertices[first.inMinus], 0);
+            int plus = Vertex(first, vertices[first.inPlus], 1);
+            Triangle(last.outMinus, last.outPlus, plus);
+            Triangle(last.outMinus, plus, minus);
         }
 
         //外侧圆弧使用 numCornerVertices 个中间顶点，内侧接缝保持单一顶点。
@@ -217,7 +290,7 @@ public sealed partial class TrailRenderer
         {
             mesh.Clear(); mesh.SetVertices(vertices); mesh.SetColors(colors); mesh.SetUVs(0, uv); mesh.SetTriangles(indices, 0);
             if (generateLightingData) { mesh.SetNormals(normals); mesh.SetTangents(tangents); }
-            mesh.RecalculateBounds();
+            // SetTriangles already recalculates bounds. Lighting only changes directions.
         }
     }
 }

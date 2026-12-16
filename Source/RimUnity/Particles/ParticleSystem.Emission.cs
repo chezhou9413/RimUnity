@@ -12,7 +12,7 @@ public sealed partial class ParticleSystem
         if (dt <= 0)
         {
             if (subEmissionEvents.Count != 0)
-                foreach (Particle particle in particles.AsSpan(0, count))
+                foreach (ref readonly Particle particle in particles.AsSpan(0, count))
                     CaptureParentMotion(particle, WorldPosition(particle), 0);
             AdvanceSubEmissions(0);
             previousPosition = emitterTo;
@@ -93,6 +93,7 @@ public sealed partial class ParticleSystem
             && !inheritVelocity.enabled && !velocityOverLifetime.enabled && !limitVelocityOverLifetime.enabled
             && !noise.enabled && !rotationOverLifetime.enabled && !rotationBySpeed.enabled;
         Vector3? systemGravity = null;
+        var step = new IntegrationStep(this, Mathf.Max(0, to - from));
         for (int i = count - 1; i >= 0; i--)
         {
 
@@ -119,9 +120,9 @@ public sealed partial class ParticleSystem
             if (gravityOnly && useSystemGravity)
                 IntegrateGravityOnly(ref p, aliveDt, systemGravity.GetValueOrDefault());
             else
-                Integrate(ref p, aliveDt, useSystemGravity ? systemGravity : null);
+                Integrate(ref p, aliveDt, useSystemGravity ? systemGravity : null, in step);
             if (physics) ApplyParticlePhysics(ref p, fromPosition, aliveDt, birthOffset);
-            if (recordTrails) RecordTrail(p);
+            if (recordTrails) RecordTrailCore(p, in step.Positions, true);
             if (subEmissionEvents.Count != 0) CaptureParentMotion(p, fromPosition, aliveDt);
             if (p.physicsKilled || p.remainingLifetime < 0 || p.remainingLifetime == 0 && !ring)
             {

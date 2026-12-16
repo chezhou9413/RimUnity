@@ -194,9 +194,11 @@ internal static class PrefabBuilder
         string subtreeRootId, bool token, WeakObjectLookup outerObjects)
     {
         using var creation = NativeRuntime.DeferLifecycle();
-        Dictionary<string, RimUnity.Object> objects = new(StringComparer.Ordinal);
-        List<(Component instance, ComponentData data)> components = new();
-        List<GameObject> created = new();
+        int componentCount = 0;
+        for (int i = 0; i < nodes.Count; i++) componentCount += nodes[i].components.Count;
+        Dictionary<string, RimUnity.Object> objects = new(nodes.Count * 2 + componentCount, StringComparer.Ordinal);
+        List<(Component instance, ComponentData data)> components = new(componentCount);
+        List<GameObject> created = new(nodes.Count);
         GameObject root = null;
         try
         {
@@ -251,7 +253,7 @@ internal static class PrefabBuilder
             }
 
             //所有对象与组件建齐后再构造单份弱引用查找表（含模板），确保克隆模板子节点时外层引用仍可解析且不引发强引用泄漏。
-            WeakObjectLookup weakLookup = _CreateWeakLookup(objects, outerObjects);
+            WeakObjectLookup weakLookup = nodes.Count == 1 && subtreeRootId == null ? null : _CreateWeakLookup(objects, outerObjects);
             for (int index = 0; index < nodes.Count; index++)
             {
                 NodeData node = nodes[index];
@@ -267,7 +269,7 @@ internal static class PrefabBuilder
                 }
             }
 
-            ValueReader reader = new(catalog, buildLookup);
+            ValueReader reader = new(catalog, buildLookup) { PrefabFields = true };
             for (int index = 0; index < components.Count; index++)
             {
                 reader.Apply(components[index].instance, components[index].data.members);

@@ -31,7 +31,7 @@ public sealed partial class ParticleSystem
     //显式调用的根可以独立播放，其余事件目标只恢复事件驱动的模拟。
     private void PlaySystems(bool withChildren)
     {
-        if (coordinatedStep) throw new InvalidOperationException("粒子正在推进，不能在同一步内重新播放系统。");
+        if (coordinatedStep) throw new InvalidOperationException("粒子系统正在更新中，不能重入重新播放。");
         List<ParticleSystem> systems = CollectSimulationSystems(withChildren, withChildren);
         HashSet<ParticleSystem> targets = SubEmitterTargets(systems);
         foreach (ParticleSystem system in systems)
@@ -77,7 +77,7 @@ public sealed partial class ParticleSystem
             roots.Add(system, span); horizon = Math.Max(horizon, span);
         }
         if (roots.Count == 0) return;
-        if (coordinatedStep) throw new InvalidOperationException("粒子正在推进，不能在同一步内预热。");
+        if (coordinatedStep) throw new InvalidOperationException("粒子系统正在更新中，不能重入预热。");
         var included = new HashSet<ParticleSystem>();
         foreach (ParticleSystem root in roots.Keys)
             foreach (ParticleSystem system in root.CollectSimulationSystems(false, true)) included.Add(system);

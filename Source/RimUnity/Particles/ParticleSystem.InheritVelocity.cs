@@ -20,7 +20,7 @@ public sealed partial class ParticleSystem
     }
 
     //Initial 固定出生源速度，Current 读取当前源速度；Local/Custom 不应用此模块。
-    private Vector3 InheritedVelocity(Particle particle)
+    private Vector3 InheritedVelocity(in Particle particle)
     {
         if (!inheritVelocity.enabled || main.simulationSpace != ParticleSystemSimulationSpace.World) return Vector3.zero;
         Vector3 source = inheritVelocity.mode switch

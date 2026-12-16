@@ -25,7 +25,7 @@ public sealed partial class ParticleSystem
     //子发射器只接受事件发射，不额外启动自己的 rateOverTime 或 Burst。
     private void SimulateSystems(float seconds, bool withChildren, bool restart, bool fixedTimeStep)
     {
-        if (coordinatedStep) throw new InvalidOperationException("粒子正在推进，不能在同一步内再次调用 Simulate。");
+        if (coordinatedStep) throw new InvalidOperationException("粒子系统正在更新中，不能重入调用 Simulate。");
         List<ParticleSystem> systems = CollectSimulationSystems(withChildren, withChildren);
         HashSet<ParticleSystem> targets = SubEmitterTargets(systems);
         foreach (ParticleSystem system in systems)

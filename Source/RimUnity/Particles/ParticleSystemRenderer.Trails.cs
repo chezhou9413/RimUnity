@@ -26,6 +26,7 @@ public sealed partial class ParticleSystemRenderer
             bool ribbon = module.mode == ParticleSystemTrailMode.Ribbon;
             Vector3 forward = camera != null ? camera.transform.forward : Vector3.forward;
             bool reserved = streamPacking != StreamPacking.General;
+            packedBillboards = !LabLegacyTrailWrites && CanPackWorld && ParticleDrawBatch.PreferPackedVertices;
             if (ribbon)
             {
                 if (LabLegacyTrailWrites)

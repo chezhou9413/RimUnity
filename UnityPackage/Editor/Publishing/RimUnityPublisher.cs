@@ -73,7 +73,7 @@ namespace RimUnity.Editor { public static class RimUnityPublisher
                         CopyTree(target.Live, target.Prepared);
                 }
             }
-            log("阶段：准备旧产物 " + timer.Elapsed.TotalSeconds.ToString("F2") + " 秒（直接复制，不重复解析压缩）。");
+            log("准备旧产物耗时 " + timer.Elapsed.TotalSeconds.ToString("F2") + " 秒（直接复用缓存）。");
             EditorPrefs.SetString("RimUnity.ShaderTool", profile.shaderTool);
             EditorPrefs.SetString("RimUnity.GameRoot", profile.gameRoot);
             int finished = 0;
@@ -165,7 +165,7 @@ namespace RimUnity.Editor { public static class RimUnityPublisher
             }
             committed = true;
             try { ExportChangeTracker.RecordSuccess(profile, changeSnapshot, rebuild); }
-            catch (Exception cacheError) { log("发布已成功，但变更基线未保存；下次将保守显示更改：" + cacheError.Message); }
+            catch (Exception cacheError) { log("发布已成功，但变更基线保存失败，下次扫描可能会全部标记为已更改：" + cacheError.Message); }
             bool cleaned = true;
             foreach (var target in targets)
                 if (target.HadOld) cleaned &= TryDeleteOwned(target.Backup, Path.GetDirectoryName(target.Live), ".rimunity-old-", log);
@@ -302,7 +302,7 @@ namespace RimUnity.Editor { public static class RimUnityPublisher
             if (Directory.Exists(destination))
             {
                 try { Relocate(destination, source); }
-                catch (Exception rollback) { throw new IOException("移动目录失败，且未能把已挪走的内容放回：" + source, rollback); }
+                catch (Exception rollback) { throw new IOException("目录移动失败且回滚失败，请手动检查目录：" + source, rollback); }
                 if (Directory.Exists(destination) && Directory.GetFileSystemEntries(destination).Length == 0) Directory.Delete(destination);
             }
             throw new IOException("无法移动目录：" + source, error);
@@ -332,10 +332,10 @@ namespace RimUnity.Editor { public static class RimUnityPublisher
         {
             string full = Path.GetFullPath(path);
             if (!string.Equals(Path.GetDirectoryName(full), Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
-                throw new IOException("拒绝清理目标 Mod 数据目录之外的路径：" + full);
+                throw new IOException("安全检查失败：不允许清理目标 Mod 数据目录以外的路径：" + full);
             string name = Path.GetFileName(full);
             if (!name.StartsWith(prefix, StringComparison.Ordinal) || !Guid.TryParseExact(name.Substring(prefix.Length), "N", out _))
-                throw new IOException("拒绝清理非本次导出目录：" + full);
+                throw new IOException("安全检查失败：不允许清理非本次导出创建的目录：" + full);
             if (!Directory.Exists(full)) return true;
             EnsureNoLinks(full);
             Directory.Delete(full, true);

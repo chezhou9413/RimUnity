@@ -91,8 +91,8 @@ public sealed partial class BloomSettings
     {
         MapHdrMode.Legacy => L("整幅场景线性混合。部分旧显卡驱动可能出现整屏发白；切换从下一帧生效。",
             "Full-scene linear blending. Some older GPU drivers may wash out the whole screen. Changes apply from the next frame."),
-        MapHdrMode.Experiment => L("只有特效走线性光缓冲，原生场景保持原版绘制。出错时通常只影响特效像素；切换从下一帧生效。",
-            "Only effects use a linear light buffer; the native scene keeps host drawing. Failures usually affect effect pixels only. Changes apply from the next frame."),
+        MapHdrMode.Experiment => L("仅特效使用线性光缓冲，游戏场景保持原版绘制；切换从下一帧生效。",
+            "Only effects use a linear light buffer while the native scene keeps default rendering. Changes apply on the next frame."),
         _ => L("使用原版地图绘制。Bloom 仍可独立生效。",
             "Use native map rendering. Bloom can still run independently."),
     };

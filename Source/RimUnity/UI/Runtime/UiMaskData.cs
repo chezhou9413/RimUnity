@@ -29,7 +29,7 @@ internal static class UiMaskData
         //Unity 的默认裁剪范围不限制像素；实际 Mask 和 RectMask2D 由 RimUnity 的覆盖率入口处理。
         if (material != null && material.HasProperty("_ClipRect")) material.SetVector("_ClipRect", new Vector4(-32767, -32767, 32767, 32767));
         if (count == 0) { if (material != null && material.HasProperty("_UiMaskCount")) material.SetFloat("_UiMaskCount", 0); return material; }
-        if (count > 8) throw new NotSupportedException("Mask 嵌套不能超过八层。");
+        if (count > 8) throw new NotSupportedException("Mask 嵌套不能超过 8 层。");
         if (material == null)
         {
             material = DefaultMaterial();

@@ -191,28 +191,28 @@ namespace RimUnity.Editor
                 throw new NotSupportedException(path + "：预制体光源目前支持不带 Cookie 的方向光。");
             if (component is Renderer shadowRenderer && !(component is MeshRenderer) && shadowRenderer.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off
                 && shadowRenderer.sharedMaterials.Any(m => m != null && Enumerable.Range(0, m.passCount).Any(i => MaterialWriter.IsShadowPass(m, i))))
-                throw new NotSupportedException(path + "：此 Renderer 启用了阴影投射，宿主投影阶段尚未接通。");
+                throw new NotSupportedException(path + "：暂不支持此 Renderer 的阴影投射（请关闭 Cast Shadows）。");
             if (component is Rigidbody body && (body.collisionDetectionMode != CollisionDetectionMode.Discrete || body.interpolation != RigidbodyInterpolation.None))
-                throw new NotSupportedException(path + "：刚体 CCD／插值尚未接通。");
+                throw new NotSupportedException(path + "：暂不支持刚体 CCD 或插值。");
             if (component is Rigidbody2D body2D && (body2D.collisionDetectionMode != CollisionDetectionMode2D.Discrete || body2D.interpolation != RigidbodyInterpolation2D.None || body2D.useAutoMass))
-                throw new NotSupportedException(path + "：二维刚体 CCD／插值／自动质量尚未接通。");
+                throw new NotSupportedException(path + "：暂不支持二维刚体 CCD、插值或自动质量。");
             if (component is Collider2D attached2D && (attached2D.usedByEffector || attached2D.usedByComposite))
-                throw new NotSupportedException(path + "：二维 Effector／Composite 几何尚未接通。");
+                throw new NotSupportedException(path + "：暂不支持二维 Effector 或 Composite 碰撞体。");
             if (component is EdgeCollider2D edge && (edge.useAdjacentStartPoint || edge.useAdjacentEndPoint))
-                throw new NotSupportedException(path + "：EdgeCollider2D 相邻虚拟端点法线尚未接通。");
+                throw new NotSupportedException(path + "：暂不支持 EdgeCollider2D 的相邻虚拟顶点。");
             if (component is MeshCollider meshCollider && !meshCollider.convex && meshCollider.attachedRigidbody != null && !meshCollider.attachedRigidbody.isKinematic)
-                throw new NotSupportedException(path + "：动态刚体的 MeshCollider 必须使用 Convex。");
+                throw new NotSupportedException(path + "：动态刚体的 MeshCollider 必须启用 Convex。");
             if (!cameraUi && component is ParticleSystemRenderer particle && particle.GetComponentInParent<Canvas>() is Canvas particleCanvas && particleCanvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay && particle.sharedMaterials.Any(m => m != null && m.passCount > 1
                 && UnityEditor.AssetDatabase.GetAssetPath(m.shader).StartsWith("Assets/", StringComparison.Ordinal)))
-                throw new NotSupportedException(path + "：UI 粒子的自定义多 Pass 材质尚未接通。");
+                throw new NotSupportedException(path + "：暂不支持 UI 粒子的自定义多 Pass 材质。");
             if (component is SpriteRenderer sprite && (sprite.drawMode != SpriteDrawMode.Simple || sprite.maskInteraction != SpriteMaskInteraction.None))
-                throw new NotSupportedException(path + "：当前 SpriteRenderer 支持 Simple 几何，不支持九宫格／平铺／SpriteMask。");
+                throw new NotSupportedException(path + "：SpriteRenderer 当前仅支持 Simple 模式，不支持九宫格、平铺或 SpriteMask。");
             if (component is SpriteRenderer sorted && sorted.sortingLayerID != 0)
-                throw new NotSupportedException(path + "：SpriteRenderer 当前只接通默认 Sorting Layer。");
+                throw new NotSupportedException(path + "：SpriteRenderer 当前仅支持默认 Sorting Layer。");
             if (component is Mask stencil && !(stencil.graphic is RawImage) && !(stencil.graphic is Image maskImage &&
                 (maskImage.type == Image.Type.Simple || maskImage.type == Image.Type.Sliced) && !maskImage.useSpriteMesh))
-                throw new NotSupportedException(path + "：Mask 支持 Simple、Sliced Image 和 RawImage，其他遮罩几何尚未接通。");
-            if (component is Animator animator && (animator.applyRootMotion || animator.avatar != null && animator.avatar.isHuman)) throw new NotSupportedException(path + "：Root Motion／Humanoid 不在首阶段范围。");
+                throw new NotSupportedException(path + "：Mask 当前仅支持 Simple/Sliced Image 和 RawImage。");
+            if (component is Animator animator && (animator.applyRootMotion || animator.avatar != null && animator.avatar.isHuman)) throw new NotSupportedException(path + "：暂不支持 Root Motion 和 Humanoid 动画。");
             if (component is Text spaced && (spaced.lineSpacing < 0 || float.IsNaN(spaced.lineSpacing) || float.IsInfinity(spaced.lineSpacing))) throw new NotSupportedException(path + "：Text 行距必须为非负有限值。");
             if (!Members.ContainsKey(component.GetType().FullName) && component is ISerializationCallbackReceiver) throw new NotSupportedException(path + "：自定义序列化回调尚未适配。");
         }

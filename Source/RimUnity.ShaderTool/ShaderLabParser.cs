@@ -15,7 +15,7 @@ internal static class ShaderLabParser
         if (profile != "ui" && profile != "world") throw new ArgumentException("profile 必须为 ui 或 world。");
         source = ShaderLabTokens.WithoutComments(source);
         if (Regex.IsMatch(source, @"#pragma\s+surface\b"))
-            throw new NotSupportedException("Surface Shader 依赖 Unity 光照生成管线，不在本次无光照范围；不会自动改成 Unlit。");
+            throw new NotSupportedException("暂不支持常规 Surface Shader，且不会自动降级为 Unlit。");
         List<string> programs = new(), includes = new();
         source = Regex.Replace(source, @"\b(CGPROGRAM|HLSLPROGRAM|CGINCLUDE|HLSLINCLUDE)\b(.*?)\b(ENDCG|ENDHLSL)\b", match =>
         {
@@ -138,7 +138,7 @@ internal static class ShaderLabParser
                 case "multi_compile_particles":
                     //当前仅生成不依赖深度纹理的普通粒子变体。
                     if (manifest.keywords.Contains("SOFTPARTICLES_ON"))
-                        throw new NotSupportedException("深度软粒子变体尚未接通。");
+                        throw new NotSupportedException("暂不支持深度软粒子变体。");
                     manifest.keywordGroups.Add(new[] { "SOFTPARTICLES_ON" }); break;
                 case "shader_feature": case "shader_feature_local": case "shader_feature_local_fragment":
                 case "shader_feature_fragment": case "multi_compile": case "multi_compile_local":

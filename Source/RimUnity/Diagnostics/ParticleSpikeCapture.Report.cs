@@ -64,24 +64,19 @@ internal static partial class ParticleSpikeCapture
         var b = new StringBuilder(65536);
         b.AppendLine("RimUnity 首次特效卡顿诊断 / schema 1");
         b.AppendLine("Start UTC=" + startedUtc + "; stop=" + reason);
-        b.AppendLine("\n读法与测量边界");
-        b.AppendLine("1. First/Second/Third 是本次采集的前几次调用，是否冷加载请看 Asset.Get cache=miss、采集前资源缓存与 compilerCacheHit。");
-        b.AppendLine("2. duration 是 CPU 墙钟耗时；self 扣除同线程、同会话内已测量子调用，仍包含未布点工作和诊断开销。不可相加嵌套 duration，也不可跨线程求和推算帧时长。");
-        b.AppendLine("3. Host.RecordFrame、GPU.* 均是 CPU 端记录/创建/上传调用耗时，不是 GPU 执行时间；没有 GPU timestamp 或呈现延迟测量。");
-        b.AppendLine("4. Frame interval 是相邻主循环 OnUpdate 回调间隔，包含游戏更新、等待、限帧、调试菜单等。事件 frame 是最近观察到的桥接帧号；渲染线程请按绝对相对时间关联。");
-        b.AppendLine("5. 分配量是当前线程的 inclusive 托管分配，包含探针/嵌套记录成本；帧分配量是进程累计分配增量。原生/GPU 分配未计入，GC 次数是进程级，不能单凭同时发生认定因果。");
-        b.AppendLine("6. 探针安装和状态快照在计时之外，但 Harmony 安装/JIT 本身会影响冷启动条件；不预加载资源、不主动生成或重播特效、不清空缓存、不强制 GC、不等待设备空闲。");
-        b.AppendLine("7. 每个 stage+detail 统计全部已完成调用，保留最早 3 次、>=2ms 的慢调用和异常；其余普通调用只有聚合记录。子事件可能未保留，parent ID 不保证在事件表中。");
-        b.AppendLine("8. Capture 前/后资源与活动系统配置是状态证据；冷加载是否真正触发还要看事件。打开菜单/切换窗口的帧也可能变慢，触发前可空等几秒取得基线。");
-        b.AppendLine("9. Host.MainFrame 由宿主事件划定，是独立的外层时间段，self 等于 duration。停止时记录的 partial main frame 只覆盖部分主线程帧。Host.RenderFrame 测量宿主 RenderThread.RenderFrame 调用，self 扣除同一渲染线程上已测量的子阶段。");
+        b.AppendLine("\n说明");
+        b.AppendLine("1. duration 为 CPU 耗时，self 已扣除同线程内已测量的子调用；请勿直接相加嵌套 duration 或跨线程求和。");
+        b.AppendLine("2. Host.RecordFrame、GPU.* 均为 CPU 侧记录/上传耗时，不含 GPU 实际执行时间。");
+        b.AppendLine("3. Frame interval 为主循环 OnUpdate 间隔（含游戏更新、等待与限帧）；托管分配与 GC 均为进程/线程观测值，不含原生/GPU 内存。");
+        b.AppendLine("4. 每个 stage+detail 保留前 3 次、>=2ms 的慢调用及异常，其余仅做聚合；是否冷加载请结合 Asset.Get cache=miss 与 compilerCacheHit 判断。");
         b.AppendLine("\n采集完整性");
         b.AppendLine("groups=" + s.Groups.Length + "/" + SpikeCaptureData.MaxGroups + "; events=" + s.Events.Length + "/" + SpikeCaptureData.MaxEvents
             + "; frames=" + s.Frames.Length + "/" + SpikeCaptureData.MaxFrames + "; closed=" + s.Closed);
         b.AppendLine("omittedEvents=" + s.OmittedEvents + "; omittedGroupCalls=" + s.OmittedGroups + "; omittedFrames=" + s.OmittedFrames
             + "; inFlightAtExport=" + s.InFlight + "; probeErrors=" + s.ProbeErrors);
         if (s.OmittedEvents + s.OmittedGroups + s.OmittedFrames + s.InFlight + s.ProbeErrors > 0)
-            b.AppendLine("WARNING: 有截断、未完成调用或探针错误；不能把缺失事件解释为无开销。停止时仍在运行的调用不纳入统计。");
-        if (s.Groups.Length == 0) b.AppendLine("NO OBSERVED CALLS：采集期间未观察到布点入口，不能据此判定特效正常或没有卡顿。");
+            b.AppendLine("WARNING: 存在事件截断、未完成调用或探针错误，部分耗时可能未记录。");
+        if (s.Groups.Length == 0) b.AppendLine("NO OBSERVED CALLS：采集期间未触发任何已插桩入口。");
         b.AppendLine("\n主循环帧间隔");
         double[] intervals = s.Frames.Select(f => f.IntervalMs).OrderBy(x => x).ToArray();
         if (intervals.Length > 0)
@@ -109,7 +104,7 @@ internal static partial class ParticleSpikeCapture
         }
         b.AppendLine("\n用户标记与脚本异常");
         foreach (var e in s.Events.Where(e => e.Stage == "MARK")) b.AppendLine(EventLine(e));
-        b.AppendLine("\n探针覆盖（OK 仅表示安装成功，不保证本次调用经过该入口；MISSING/FAILED 必须保留）");
+        b.AppendLine("\n探针覆盖（OK 表示安装成功；MISSING/FAILED 表示未生效）");
         foreach (string line in coverage) b.AppendLine(line);
         b.AppendLine("\n采集前状态\n" + before + "\n采集后状态\n" + after);
         b.AppendLine("\n完整保留事件见 .events.csv / .json；所有帧间隔见 .frames.csv。文本报告不收集存档内容、Shader 源码或贴图像素。");

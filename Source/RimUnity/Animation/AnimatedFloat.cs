@@ -31,7 +31,7 @@ internal sealed class AnimatedFloat
                 MeshRenderer mesh => mesh.material,
                 SpriteRenderer sprite => sprite.material,
                 ParticleSystemRenderer particlesRenderer => particlesRenderer.material,
-                _ => throw new NotSupportedException("此动画目标尚未接通实例材质属性：" + target.GetType().FullName)
+                _ => throw new NotSupportedException("暂不支持对此类型执行实例材质属性动画：" + target.GetType().FullName)
             };
             if (material == null) throw new InvalidOperationException("动画目标缺少材质：" + path);
             int id = Shader.PropertyToID(property);

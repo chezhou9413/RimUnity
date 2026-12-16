@@ -16,6 +16,12 @@ internal static partial class Program
         var layouts = new List<string[]> {
             Array.Empty<string>(), new[] { "Position", "Normal", "Color", "Tangent" }, new[] { "UV" },
             new[] { "UV", "UV2", "AnimBlend" },
+            new[] { "UV", "VertexID" },
+            new[] { "UV", "Custom1XY", "VertexID", "Custom2XYZW" },
+            new[] { "UV", "ParticleIndex", "UV2", "AnimBlend" },
+            new[] { "UV", "UV2", "Custom1XYZW", "Custom2XYZW" },
+            new[] { "VertexID", "UV", "VertexID" },
+            new[] { "Speed", "UV", "VertexID" },
             new[] { "UV", "StableRandomXYZW", "VaryingRandomXYZ", "Custom1XY", "VertexID" },
             new[] { "UV", "UV2", "UV3", "UV4", "VertexID", "ParticleIndex", "AnimBlend", "AnimFrame" },
             new[] { "UV2", "UV2", "UV", "UV", "UV3", "UV4" },

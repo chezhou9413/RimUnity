@@ -65,6 +65,11 @@ public sealed partial class ParticleSystemRenderer : MonoBehaviour
             streams.Clear(); streams.AddRange(value);
             particleStreamPlan = layout.Particle; vertexStreamPlan = layout.Vertex;
             streamPacking = SelectStreamPacking(value.Length, particleStreamPlan, vertexStreamPlan);
+            // Only a leading UV + UV2 pair with no other varying fields can write TEXCOORD0 directly.
+            atlasPrefix = vertexStreamPlan is [{ Stream: ParticleSystemVertexStream.UV, Offset: 0 },
+                { Stream: ParticleSystemVertexStream.UV2, Offset: 2 }];
+            uvVertexIdOffset = vertexStreamPlan is [{ Stream: ParticleSystemVertexStream.UV, Offset: 0 },
+                { Stream: ParticleSystemVertexStream.VertexID } id] ? id.Offset : -1;
             streamUsesVelocity = false;
             streamCustomChannels = value.Length == 0 ? 3 : 0;
             foreach (var element in particleStreamPlan)
@@ -98,7 +103,12 @@ public sealed partial class ParticleSystemRenderer : MonoBehaviour
         if (sharedMaterial != null && renderMode != ParticleSystemRenderMode.None && system.count != 0
             && (renderMode == ParticleSystemRenderMode.Mesh || maxParticleSize > 0))
         {
-            var cameraState = new ParticleCameraState(camera, uiEntry?.Canvas, allowRoll);
+            bool sprites = system.textureSheetAnimation.enabled && system.textureSheetAnimation.mode == ParticleSystemAnimationMode.Sprites;
+            var cameraState = new ParticleCameraState(camera, uiEntry?.Canvas, allowRoll)
+                {
+                    LocalRotation = alignment == ParticleSystemRenderSpace.Local && !sprites ? system.transform.rotation : null,
+                    SizeLimits = sprites ? null : BillboardSizeLimits()
+                };
             var drawSpace = new ParticleSystem.DrawSpace(system);
             ClearMesh();
             bool sorted = sortMode != ParticleSystemSortMode.None;
@@ -142,6 +152,11 @@ public sealed partial class ParticleSystemRenderer : MonoBehaviour
         };
     }
     private void AppendParticle(ParticleSystem s, in ParticleSystem.Particle p, in ParticleCameraState cameraState, in ParticleSystem.DrawSpace drawSpace)
+        => AppendParticleCore(s, p, cameraState, drawSpace, false);
+
+    private void AppendParticleCore(ParticleSystem s, in ParticleSystem.Particle p, in ParticleCameraState cameraState,
+        in ParticleSystem.DrawSpace drawSpace, bool spriteFrameReady, Span<ParticleVertex> output = default,
+        Span<int> triangles = default, int vertexStart = 0)
     {
         Vector3 center, size; Color32 color; Vector4 c1, c2; Rect rect;
         using (LabCpuMetrics.Measure(LabCpuStage.ParticleAttributes))
@@ -161,7 +176,7 @@ public sealed partial class ParticleSystemRenderer : MonoBehaviour
 #if RIMUNITY_PARTICLE_ANALYSIS
             using (Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.Color))
 #endif
-            { color = s.ColorAt(p); }
+            { color = s.Color32At(p); }
 #if RIMUNITY_PARTICLE_ANALYSIS
             using (Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.Custom))
 #endif
@@ -177,7 +192,7 @@ public sealed partial class ParticleSystemRenderer : MonoBehaviour
             }
             streamVelocity = streamUsesVelocity || alignment == ParticleSystemRenderSpace.Velocity
                 || renderMode == ParticleSystemRenderMode.Stretch ? drawSpace.WorldVelocity(p) : default;
-            rect = UV(s, p);
+            rect = spriteFrameReady ? streamCurrentUV : UV(s, p);
             if (flip.x > 0 && ParticleSystem.Random(p.randomSeed, 80) < flip.x) { rect.x += rect.width; rect.width = -rect.width; }
             if (flip.y > 0 && ParticleSystem.Random(p.randomSeed, 81) < flip.y) { rect.y += rect.height; rect.height = -rect.height; }
         }
@@ -191,23 +206,28 @@ public sealed partial class ParticleSystemRenderer : MonoBehaviour
         Vector3 tangent = x.normalized;
         streamTangent = new Vector4(tangent.x, tangent.y, tangent.z, 1);
         center += x * (pivot.x * 2) + y * (pivot.y * 2);
-        int start = GeometryVertexCount;
+        int start = output.IsEmpty ? GeometryVertexCount : vertexStart;
         streamVertexId = 0; streamUV3 = streamUV4 = Vector2.zero;
         if (streamPacking != StreamPacking.General)
         {
-            AppendSimpleBillboard(center, x, y, rect, color, c1, c2);
+            WriteSimpleBillboard(center, x, y, rect, color, c1, c2, output);
             streamVertexId = 3;
-            Quad(start);
+            WriteQuadIndices(start, triangles);
             return;
         }
-        if (streamPacking == StreamPacking.General) PrepareParticleStreams(c1, c2);
-        Vertex(center - x - y, new Vector2(rect.xMin, rect.yMin), color, c1, c2);
-        streamVertexId = 1;
-        Vertex(center - x + y, new Vector2(rect.xMin, rect.yMax), color, c1, c2);
-        streamVertexId = 2;
-        Vertex(center + x + y, new Vector2(rect.xMax, rect.yMax), color, c1, c2);
-        streamVertexId = 3;
-        Vertex(center + x - y, new Vector2(rect.xMax, rect.yMin), color, c1, c2);
+        PrepareParticleStreams(c1, c2);
+        StreamValues corner = preparedStreamValues;
+        if (packedBillboards)
+        {
+            if (output.IsEmpty) output = FourSlots(billboardVertices);
+            WriteGeneralCorner(ref output[0], center - x - y, new(rect.xMin, rect.yMin), color, 0, ref corner);
+            WriteGeneralCorner(ref output[1], center - x + y, new(rect.xMin, rect.yMax), color, 1, ref corner);
+            WriteGeneralCorner(ref output[2], center + x + y, new(rect.xMax, rect.yMax), color, 2, ref corner);
+            WriteGeneralCorner(ref output[3], center + x - y, new(rect.xMax, rect.yMin), color, 3, ref corner);
+            WriteQuadIndices(start, triangles);
+            return;
+        }
+        WriteSplitGeneralQuad(center, x, y, rect, color, ref corner);
         Quad(start);
     }
     private void ClearMesh() { packedBillboards = false; billboardVertices.Clear(); vertices.Clear(); uv.Clear(); packedUV.Clear(); colors.Clear(); custom1.Clear(); custom2.Clear(); indices.Clear(); normals.Clear(); tangents.Clear(); streamValuesPrepared = false; streamNormal = Vector3.forward; streamTangent = new Vector4(1, 0, 0, 1); }
@@ -221,12 +241,16 @@ public sealed partial class ParticleSystemRenderer : MonoBehaviour
         PackStreams(t, c1, c2);
         colors.Add(c); normals.Add(streamNormal); tangents.Add(streamTangent);
     }
-    private void Quad(int start)
+    private void Quad(int start) => WriteQuadIndices(start, default);
+
+    private void WriteQuadIndices(int start, Span<int> slots)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var detailIndices = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.IndexWrite);
 #endif
-        indices.Add(start); indices.Add(start + 1); indices.Add(start + 2); indices.Add(start); indices.Add(start + 2); indices.Add(start + 3);
+        if (slots.IsEmpty) slots = AppendSlots(indices, 6);
+        slots[0] = start; slots[1] = start + 1; slots[2] = start + 2;
+        slots[3] = start; slots[4] = start + 2; slots[5] = start + 3;
     }
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private void PrepareSubmitUI(Material mat)

@@ -23,7 +23,7 @@ internal static class AseSurfaceLowering
             if (option == "noambient") { noAmbient = true; continue; }
             if (option.StartsWith("vertex:")) { vertex = option[7..]; continue; }
             if (option is "keepalpha" or "fullforwardshadows" or "nolightmap" or "nodynlightmap" or "nodirlightmap" or "nofog") continue;
-            throw new NotSupportedException("ASE Surface 选项尚未接通：" + option);
+            throw new NotSupportedException("暂不支持 ASE Surface 选项：" + option);
         }
         if (vertex == null) throw new NotSupportedException("ASE Surface 需要显式顶点函数。");
         Match vertexSignature = Regex.Match(program, @"\bvoid\s+" + Regex.Escape(vertex) + @"\s*\(\s*inout\s+(\w+)\s+\w+\s*,\s*out\s+Input\s+\w+\s*\)");
@@ -35,7 +35,7 @@ internal static class AseSurfaceLowering
         {
             if (string.IsNullOrWhiteSpace(declaration)) continue;
             Match field = Regex.Match(declaration, @"^\s*((?:float|half|fixed)[1-4]?)\s+(\w+)\s*(?::\s*(COLOR|VFACE))?\s*$");
-            if (!field.Success) throw new NotSupportedException("ASE Input 字段尚未接通：" + declaration);
+            if (!field.Success) throw new NotSupportedException("暂不支持 ASE Input 字段：" + declaration);
             fields.Add((field.Groups[1].Value, field.Groups[2].Value, field.Groups[3].Value));
         }
         //局部位置由顶点直接传递，片元不读取宿主仅顶点可见的模型块。

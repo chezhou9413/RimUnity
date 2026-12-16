@@ -9,6 +9,7 @@ public sealed partial class Mesh
     // Alternate canonical storage for owned particle pages. General mesh access
     // materializes the public channels once; Clear discards either representation.
     private readonly List<ParticleVertex> particleVertices = new();
+    internal bool HasPackedParticleVertices => particleVertices.Count != 0;
 
     private void MaterializeParticleChannels()
     {

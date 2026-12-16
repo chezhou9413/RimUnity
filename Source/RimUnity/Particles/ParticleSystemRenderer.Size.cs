@@ -6,6 +6,12 @@ public sealed partial class ParticleSystemRenderer
     public float minParticleSize;
     public float maxParticleSize = .5f;
 
+    private Vector2 BillboardSizeLimits()
+    {
+        float maximum = Mathf.Max(0, maxParticleSize);
+        return new Vector2(Mathf.Clamp(minParticleSize, 0, maximum), maximum);
+    }
+
     //沿两个面片轴计算屏幕覆盖范围，统一缩放以保留长宽比和旋转。
     private void ClampBillboardSize(Vector3 center, in ParticleCameraState cameraState, ref Vector3 x, ref Vector3 y)
     {
@@ -18,9 +24,8 @@ public sealed partial class ParticleSystemRenderer
         Vector2 vertical = cameraState.ViewportPoint(center + y) - cameraState.ViewportPoint(center - y);
         float extent = Mathf.Max(Mathf.Abs(horizontal.x) + Mathf.Abs(vertical.x), Mathf.Abs(horizontal.y) + Mathf.Abs(vertical.y));
         if (extent <= 0) return;
-        float maximum = Mathf.Max(0, maxParticleSize);
-        float minimum = Mathf.Clamp(minParticleSize, 0, maximum);
-        float scale = Mathf.Clamp(extent, minimum, maximum) / extent;
+        Vector2 limits = cameraState.SizeLimits ?? BillboardSizeLimits();
+        float scale = Mathf.Clamp(extent, limits.x, limits.y) / extent;
         x *= scale;
         y *= scale;
     }

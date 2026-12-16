@@ -8,6 +8,8 @@ public sealed partial class ParticleSystemRenderer
         internal readonly bool HasCamera;
         internal readonly Vector3 Position, Forward, Up, ViewRight, ViewUp, VerticalRight;
         internal readonly Quaternion ViewAlignment;
+        internal Quaternion? LocalRotation { get; init; }
+        internal Vector2? SizeLimits { get; init; }
         private readonly bool overlay;
         private readonly UI.Runtime.UguiProjection guiProjection;
         private readonly Matrix4x4 viewProjection;

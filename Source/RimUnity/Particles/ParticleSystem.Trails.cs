@@ -47,7 +47,10 @@ public sealed partial class ParticleSystem
     }
 
     //采样容器在粒子死亡后复用，避免循环发射不断创建 List。
-    private void RecordTrail(Particle p)
+    private void RecordTrail(in Particle p) => RecordTrailCore(p, default, false);
+
+    // Birth has no integration snapshot. During advance, reuse this interval's numeric transform.
+    private void RecordTrailCore(in Particle p, in DrawSpace positions, bool prepared)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var particleDetailScope = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.TrailRecord);
@@ -58,13 +61,18 @@ public sealed partial class ParticleSystem
         state.space = p.eventSpace;
         state.color = trails.inheritParticleColor ? ColorAt(p) : Color.white;
         state.width = trails.sizeAffectsWidth ? SizeAt(p).x : 1;
-        Vector3 position = trails.worldSpace ? WorldPosition(p) : p.position;
-        if (state.points.Count != 0 && Vector3.Distance(state.points[^1].position, position) < trails.minVertexDistance) return;
+        Vector3 position = !trails.worldSpace ? p.position : prepared ? positions.WorldPosition(p) : WorldPosition(p);
+        float distance = 0;
+        if (state.points.Count != 0)
+        {
+            distance = Vector3.Distance(state.points[^1].position, position);
+            if (distance < trails.minVertexDistance) return;
+        }
         // Unity stores this curve as a fraction of the particle's starting lifetime.
         float life = trails.lifetime.Evaluate(Age(p), Random(p.randomSeed, 62)) * p.startLifetime
-            * (trails.sizeAffectsLifetime ? SizeAt(p).x : 1);
+            * (!trails.sizeAffectsLifetime ? 1 : trails.sizeAffectsWidth ? state.width : SizeAt(p).x);
         if (life <= 0) return;
-        if (state.points.Count > 0) state.distance += Vector3.Distance(state.points[^1].position, position);
+        if (state.points.Count > 0) state.distance += distance;
 
 #if RIMUNITY_PARTICLE_ANALYSIS
         Diagnostics.LabParticleDetail.Work(Diagnostics.ParticleDetailWork.TrailPointsAdded, 1);

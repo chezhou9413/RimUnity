@@ -87,7 +87,7 @@
       <li>RimUnity.ParticleSystem:ColorAt</li>
       <li>RimUnity.ParticleSystem:SizeAt</li>
       <li>RimUnity.ParticleSystemRenderer:CompareParticles</li>
-      <li>RimUnity.ParticleSystemRenderer:AppendParticle</li>
+      <li>RimUnity.ParticleSystemRenderer:AppendParticleCore</li>
     </Methods>
   </RimUnity逐粒子细项>
   <RimUnity相机模型与界面>

@@ -13,7 +13,7 @@ namespace RimUnity.Editor
     {
         internal static Sprite[] Read(SpriteAtlas atlas, string path)
         {
-            if (atlas.isVariant) throw new NotSupportedException(path + "：变体图集的缩放纹理尚未接通。");
+            if (atlas.isVariant) throw new NotSupportedException(path + "：暂不支持变体图集（Variant SpriteAtlas）。");
             var sprites = new HashSet<Sprite>();
             foreach (UnityEngine.Object item in atlas.GetPackables())
             {

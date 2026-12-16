@@ -19,7 +19,7 @@ internal static class BuiltInGraphLowering
         if (program < 0 || end < 0) throw new InvalidDataException("生成的 Lit Graph 缺少前向程序。");
         string body = source[program..end];
         if (!body.Contains("float Metallic;") || !body.Contains("float3 NormalTS;")) throw new NotSupportedException("Lit Graph 当前要求 Metallic 工作流和切线法线。");
-        if (Regex.IsMatch(body, @"(?m)^#define _BUILTIN_ALPHATEST_ON\s+1\b") || Regex.IsMatch(body, @"(?m)^#define _BUILTIN_ALPHAMODULATE_ON\s+1\b")) throw new NotSupportedException("Lit Graph AlphaClip/Multiply 尚未接通。");
+        if (Regex.IsMatch(body, @"(?m)^#define _BUILTIN_ALPHATEST_ON\s+1\b") || Regex.IsMatch(body, @"(?m)^#define _BUILTIN_ALPHAMODULATE_ON\s+1\b")) throw new NotSupportedException("暂不支持 Lit Graph 的 AlphaClip / Multiply 模式。");
         if (!body.Contains("// GraphIncludes: <None>")) throw new NotSupportedException("自定义 Graph Include 需要显式适配。");
         string inputs = Structure(body, "SurfaceDescriptionInputs") + Structure(body, "VertexDescriptionInputs");
         CheckInputs(Structure(body, "SurfaceDescriptionInputs"), new[] { "WorldSpaceNormal", "TangentSpaceNormal", "WorldSpaceViewDirection", "uv0", "uv1" });
@@ -47,7 +47,7 @@ internal static class BuiltInGraphLowering
     private static void CheckInputs(string declaration, string[] allowed)
     {
         foreach (Match m in Regex.Matches(declaration, @"\bfloat[1-4]?\s+(\w+)\s*;"))
-            if (!allowed.Contains(m.Groups[1].Value)) throw new NotSupportedException("Lit Graph 输入尚未接通：" + m.Groups[1].Value);
+            if (!allowed.Contains(m.Groups[1].Value)) throw new NotSupportedException("暂不支持 Lit Graph 输入：" + m.Groups[1].Value);
     }
     private static string Between(string text, string start, string end)
     {

@@ -108,7 +108,7 @@ internal static class PlanarContactGeometry
     {
         for (int i = 0; i < paths.Length; i++) for (int j = 0; j < paths.Length; j++)
             if (i != j && new ParticlePlanarShape { kind = ParticlePlanarShape.Kind.Polygon, paths = new[] { paths[j] } }.Distance(paths[i][0], out _) < 0)
-                throw new NotSupportedException("带孔 PolygonCollider2D 的刚体接触尚需带洞剖分；粒子扫掠与 Trigger 已支持真实孔洞。");
+                throw new NotSupportedException("刚体碰撞暂不支持带孔的 PolygonCollider2D。");
         var result = new List<Vector3[]>();
         foreach (Vector3[] path in paths)
         {

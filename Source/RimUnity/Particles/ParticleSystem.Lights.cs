@@ -31,7 +31,7 @@ public sealed partial class ParticleSystem
     private void UpdateParticleLights()
     {
         if (!lights.enabled || lights.light == null) { ReleaseParticleLights(); return; }
-        if (lights.light.type != LightType.Point) throw new NotSupportedException("粒子地图照明目前只接通 Point 光源。");
+        if (lights.light.type != LightType.Point) throw new NotSupportedException("粒子地图照明当前仅支持点光源（Point）。");
         if (lightMap == null) lightMap = Find.CurrentMap;
         if (lightMap == null || Find.CurrentMap != lightMap) { ReleaseParticleLights(); return; }
         float now = Time.realtimeSinceStartup;

@@ -26,7 +26,7 @@ public sealed partial class ParticleSystem
     }
 
     //按模块引用和 Layer 掩码累计力场与环境风力。
-    private Vector3 ExternalAcceleration(Particle particle)
+    private Vector3 ExternalAcceleration(in Particle particle)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var particleDetailScope = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.Forces);

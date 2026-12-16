@@ -30,7 +30,7 @@ internal static class SurfaceContainers
             if (depth != 0) throw new InvalidDataException("Surface Pass 括号未闭合。");
             string body = masked.Substring(pass.Index, end - pass.Index);
             if (!Regex.IsMatch(body, @"""LightMode""\s*=\s*""ShadowCaster""", RegexOptions.IgnoreCase))
-                throw new NotSupportedException("Unlit Surface 只支持附加 ShadowCaster；其他颜色 Pass 不能丢弃。");
+                throw new NotSupportedException("Unlit Surface 仅支持附加 ShadowCaster，不支持其他额外的颜色 Pass。");
             masked = masked.Remove(pass.Index, end - pass.Index);
         }
         string include = "";

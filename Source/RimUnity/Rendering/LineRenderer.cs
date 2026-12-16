@@ -60,17 +60,21 @@ public sealed partial class LineRenderer : MonoBehaviour
     }
     internal void Draw(Camera camera)
     {
-        if (!isActiveAndEnabled || positions.Length < 2 || sharedMaterials.Length == 0) return;
-        if (loop) throw new NotSupportedException("当前正式资源未使用闭合 LineRenderer，闭合接缝尚未接通。");
-        if (textureMode != LineTextureMode.Stretch && textureMode != LineTextureMode.Tile && textureMode != LineTextureMode.RepeatPerSegment)
-            throw new NotSupportedException("不支持的 LineRenderer 贴图模式：" + textureMode);
+        if (!isActiveAndEnabled || positions is not { Length: >= 2 } || sharedMaterials is not { Length: > 0 }) return;
         EnsureGeometry();
         geometry.sharedMaterials = sharedMaterials; geometry.widthMultiplier = widthMultiplier;
         geometry.widthCurve = widthCurve; geometry.colorGradient = colorGradient;
-        geometry.alignment = alignment; geometry.textureMode = textureMode; geometry.textureScale = textureScale;
-        geometry.numCornerVertices = numCornerVertices; geometry.numCapVertices = numCapVertices;
+        // 显式线没有拖尾的历史采样距离。Static 从首点累计弧长，未知枚举按 Stretch 绘制。
+        geometry.textureMode = textureMode switch
+        {
+            LineTextureMode.Static => LineTextureMode.Tile,
+            LineTextureMode.Tile or LineTextureMode.DistributePerSegment or LineTextureMode.RepeatPerSegment => textureMode,
+            _ => LineTextureMode.Stretch
+        };
+        geometry.alignment = alignment; geometry.textureScale = textureScale;
+        geometry.numCornerVertices = Math.Max(0, numCornerVertices); geometry.numCapVertices = Math.Max(0, numCapVertices);
         geometry.generateLightingData = generateLightingData;
-        geometry.DrawLine(positions, useWorldSpace, camera);
+        geometry.DrawLine(positions, useWorldSpace, camera, loop);
     }
     private void OnDestroy() { Active.Remove(this); if (geometry != null) Destroy(geometry); }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Waylith.Graphics.Meshes;
 
 namespace RimUnity;
@@ -158,8 +159,8 @@ public sealed partial class Mesh : Object
     private void CheckSubmesh(int index) { if ((uint)index >= activeSubmeshes) throw new ArgumentOutOfRangeException(nameof(index)); }
     private void ValidateIndices(List<int> indices)
     {
-        if (indices.Count % 3 != 0) throw new ArgumentException("三角形索引数量必须是三的倍数。");
-        foreach (int index in indices) if ((uint)index >= vertexCount) throw new ArgumentOutOfRangeException(nameof(indices), "网格索引越界。");
+        if (indices.Count % 3 != 0) throw new ArgumentException("三角形索引数量必须是 3 的倍数。");
+        if (!IndicesInRange(CollectionsMarshal.AsSpan(indices), vertexCount)) throw new ArgumentOutOfRangeException(nameof(indices), "网格索引越界。");
     }
     protected override void Release() { if (edgeMesh != null) Destroy(edgeMesh); mirrored?.Dispose(); native.Dispose(); }
 }

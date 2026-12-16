@@ -194,6 +194,17 @@ class Program
         Modbase.Harmony.UnpatchAll(Modbase.Harmony.Id);
         var hdrCtor = AccessTools.TypeByName("RimUnity.Rendering.HdrDrawFrame").GetConstructors(AccessTools.all).First(c => !c.IsStatic);
         var draw = AccessTools.Method(AccessTools.TypeByName("RimUnity.ParticleSystemRenderer"), "Draw");
+        // Track the shared implementation, including packed quads and sprites with a precomputed frame.
+        var append = AccessTools.Method(draw.DeclaringType, "AppendParticleCore");
+        var catalog = System.Xml.Linq.XDocument.Load(Path.Combine(mod, "..", "..", "Analyzer.xml"));
+        Assert(append != null && catalog.Descendants("li").Count(e => e.Value == $"{draw.DeclaringType.FullName}:{append.Name}") == 1,
+            "Missing shared per-particle DPA entry");
+        foreach (string entry in new[] { "AppendParticle", "AppendPackedQuads", "DrawParticleBatches" })
+        {
+            var caller = AccessTools.Method(draw.DeclaringType, entry);
+            Assert(PatchProcessor.GetOriginalInstructions(caller).Any(i => append.Equals(i.operand)),
+                "Per-particle DPA probe bypassed by " + entry);
+        }
         foreach (var method in new MethodBase[] { hdrCtor, draw })
         {
             var original = PatchProcessor.GetOriginalInstructions(method);

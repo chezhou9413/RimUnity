@@ -19,7 +19,7 @@ public static class TypeResolver
         if (Aliases.TryGetValue(name, out Type alias)) return alias;
         if (Resolved.TryGetValue(name, out Type cached)) return cached;
         if (name.StartsWith("UnityEngine.", StringComparison.Ordinal))
-            throw new TypeLoadException($"资源仍包含制作端类型 {name}；请用当前导出器重新导出，脚本字段使用 RimUnity 类型。");
+            throw new TypeLoadException($"资源包含未转换的 Unity 类型 {name}，请使用当前导出器重新导出，并确保脚本字段使用 RimUnity 类型。");
         Type[] found = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, false)).Where(t => t != null).ToArray();
         if (found.Length != 1) throw new TypeLoadException($"类型 {name} 匹配 {found.Length} 项；请重新编译对应脚本或通过 TypeResolver.Register 指定类型。");
         Resolved.Add(name, found[0]);

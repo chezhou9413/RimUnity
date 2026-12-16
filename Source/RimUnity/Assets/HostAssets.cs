@@ -91,7 +91,7 @@ public static class HostAssets
         UnityEngine.Material material, int layer, UnityEngine.MaterialPropertyBlock properties)
     {
         if ((uint)layer > 31) throw new ArgumentOutOfRangeException(nameof(layer));
-        var commands = Immediate() ?? throw new InvalidOperationException("当前没有宿主即时绘制捕获上下文。");
+        var commands = Immediate() ?? throw new InvalidOperationException("当前不在即时绘制上下文中，无法捕获绘制命令。");
         var range = Waylith.Rendering.MeshDrawSubmission.CopyProperties(properties);
         commands.Add(new Waylith.Rendering.MeshDrawCommand(mesh.EngineMesh, material.engineMaterial,
             range, UnityEngine.Matrix4x4.ToNumerics(matrix), 0, layer: layer,

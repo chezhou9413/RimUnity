@@ -80,7 +80,7 @@ namespace RimUnity.Editor
                 data.approximations = data.approximations.Concat(new[] { "Overlay UI 不使用场景深度，ZTest LEqual 按 Always 绘制。" }).ToArray();
                 data.depthTest = false;
             }
-            if (!On(Value("ZClip", "On")) || On(Value("AlphaToMask", "Off"))) throw new NotSupportedException(path + "：ZClip Off／AlphaToMask 尚未接通。");
+            if (!On(Value("ZClip", "On")) || On(Value("AlphaToMask", "Off"))) throw new NotSupportedException(path + "：暂不支持 ZClip Off 或 AlphaToMask。");
             string colorMask = Check(Value("ColorMask", "RGBA"), "RGBA", "15", "RGB", "14", "0");
             data.colorWrite = colorMask != "0";
             string blend = Value("Blend", "Off");
@@ -106,7 +106,7 @@ namespace RimUnity.Editor
             data.stencil = states.Properties().Any(p => p.Name.StartsWith("Stencil.", StringComparison.OrdinalIgnoreCase));
             if (data.stencil)
             {
-                if (states.Properties().Any(p => p.Name.StartsWith("Stencil.") && (p.Name.EndsWith("Front") || p.Name.EndsWith("Back")))) throw new NotSupportedException(path + "：双面 Stencil 尚未接通。");
+                if (states.Properties().Any(p => p.Name.StartsWith("Stencil.") && (p.Name.EndsWith("Front") || p.Name.EndsWith("Back")))) throw new NotSupportedException(path + "：暂不支持双面 Stencil。");
                 int ByteValue(string key, string fallback) { int n = int.Parse(Value(key, fallback), CultureInfo.InvariantCulture); if (n < 0 || n > 255) throw new NotSupportedException(path + "：Stencil 参数超出 0～255。"); return n; }
                 data.stencilRef = ByteValue("Stencil.Ref", "0"); data.stencilReadMask = ByteValue("Stencil.ReadMask", "255"); data.stencilWriteMask = ByteValue("Stencil.WriteMask", "255");
                 data.stencilCompare = Compare(Value("Stencil.Comp", "Always")); data.stencilPass = StencilOp(Value("Stencil.Pass", "Keep"));

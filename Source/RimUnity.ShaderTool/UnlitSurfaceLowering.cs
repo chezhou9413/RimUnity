@@ -29,15 +29,15 @@ internal static class UnlitSurfaceLowering
         {
             if (option is "keepalpha" or "noshadow" or "fullforwardshadows" or "alpha:fade") continue;
             if (Regex.IsMatch(option, @"^vertex:[A-Za-z_]\w*$") && vertex == null) { vertex = option[7..]; continue; }
-            throw new NotSupportedException("尚未接通此 Surface 生成选项：" + option);
+            throw new NotSupportedException("暂不支持该 Surface 编译选项：" + option);
         }
         MatchCollection blocks = Regex.Matches(clean, @"\b(CGPROGRAM|HLSLPROGRAM|CGINCLUDE|HLSLINCLUDE)\b(.*?)\b(ENDCG|ENDHLSL)\b", RegexOptions.Singleline);
         if (blocks.Count != 1 || !blocks[0].Groups[1].Value.EndsWith("PROGRAM", StringComparison.Ordinal))
-            throw new NotSupportedException("当前 Unlit Surface 转换要求单一完整程序块；共享包含和额外 Pass 需单独接通。");
+            throw new NotSupportedException("Unlit Surface 转换仅支持单个完整程序块，暂不支持共享 Include 和额外 Pass。");
         Match block = blocks[0];
         string container = clean.Remove(block.Index, block.Length);
         if (Regex.IsMatch(container, @"\b(Pass|UsePass)\b", RegexOptions.IgnoreCase))
-            throw new NotSupportedException("Unlit Surface 的额外颜色 Pass 或 UsePass 尚未接通。");
+            throw new NotSupportedException("暂不支持 Unlit Surface 的额外颜色 Pass 或 UsePass。");
         if (Regex.IsMatch(clean, @"\bRU_Surface\w*\b")) throw new InvalidDataException("源 Shader 已使用保留的 RU_Surface 名称。");
         string program = block.Groups[2].Value;
         if (!lit) ValidateLighting(program);
@@ -68,7 +68,7 @@ internal static class UnlitSurfaceLowering
     {
         Match lighting = Regex.Match(program, @"\b(?:inline\s+)?(?:half|float)4\s+LightingUnlit\s*\(\s*SurfaceOutput\s+(\w+)\s*,\s*(?:half|float)3\s+\w+\s*,\s*(?:half|float)\s+\w+\s*\)\s*\{([^{}]*)\}", RegexOptions.Singleline);
         if (!lighting.Success || Regex.Matches(program, @"\bLightingUnlit\s*\(").Count != 1)
-            throw new NotSupportedException("无法证明 LightingUnlit 是单一无光照函数。");
+            throw new NotSupportedException("无法确认 LightingUnlit 为无光照函数，暂不支持自动转换。");
         string body = Regex.Replace(lighting.Groups[2].Value, @"\s+", "");
         string alpha = lighting.Groups[1].Value + ".Alpha";
         if (body != "returnhalf4(0,0,0," + alpha + ");" && body != "returnfloat4(0,0,0," + alpha + ");")

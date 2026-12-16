@@ -14,7 +14,14 @@ public struct Vector4 : IEquatable<Vector4>
     public static Vector4 one => new(1, 1, 1, 1);
     public readonly float sqrMagnitude => x * x + y * y + z * z + w * w;
     public readonly float magnitude => MathF.Sqrt(sqrMagnitude);
-    public readonly Vector4 normalized => magnitude > 1e-5f ? this / magnitude : zero;
+    public readonly Vector4 normalized
+    {
+        get
+        {
+            float m = magnitude;
+            return m > 1e-5f ? this / m : zero;
+        }
+    }
     public static Vector4 Lerp(Vector4 a, Vector4 b, float t) => a + (b - a) * Mathf.Clamp01(t);
     public static Vector4 operator +(Vector4 a, Vector4 b) => new(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w);
     public static Vector4 operator -(Vector4 a, Vector4 b) => new(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);

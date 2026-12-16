@@ -12,7 +12,7 @@ internal static class SurfaceLighting
         string name = Regex.Escape("Lighting" + model);
         if (!Regex.IsMatch(program, @"\b(?:half|float|fixed)4\s+" + name + @"\s*\(\s*SurfaceOutput\s+\w+\s*,\s*(?:half|float|fixed)3\s+\w+\s*,\s*(?:half|float|fixed)\s+\w+\s*\)"))
             throw new NotSupportedException("Surface 自定义光照需要 SurfaceOutput、光线方向和衰减三个参数：" + model);
-        if (Regex.IsMatch(program, @"\b" + name + @"_GI\b")) throw new NotSupportedException("自定义 GI 光照尚未接通：" + model);
+        if (Regex.IsMatch(program, @"\b" + name + @"_GI\b")) throw new NotSupportedException("暂不支持自定义 GI 光照：" + model);
     }
 
     //标准光照与自定义光照使用相同的地图输入，不修改源 surf 中的程序。

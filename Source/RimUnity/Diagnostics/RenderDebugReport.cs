@@ -49,9 +49,9 @@ internal static partial class RenderDebugReport
         initial = new StringBuilder(32768);
         initial.AppendLine("RimUnity 场景与显存诊断 / report schema 1");
         initial.AppendLine("UTC: " + DateTime.UtcNow.ToString("O"));
-        initial.AppendLine("HDR trace build=hdr-light-trace-v2; order=interleaved-light-runs; depth=preserved-host-layout; runtime MVID=" + typeof(RenderDebugReport).Assembly.ManifestModule.ModuleVersionId);
-        initial.AppendLine("Compatibility SystemInfo values may be placeholders; prefer native Vulkan GPU descriptions and VMA heap budgets below.");
-        initial.AppendLine("Evidence: CPU state, engine allocation accounting and observed render calls. Not a GPU pixel/descriptor readback. No forced GC, device idle, texture upload, eviction or render-setting changes.");
+        initial.AppendLine("Runtime MVID: " + typeof(RenderDebugReport).Assembly.ManifestModule.ModuleVersionId);
+        initial.AppendLine("Note: Compatibility SystemInfo values may be placeholders; refer to native Vulkan GPU info and VMA heap budgets below.");
+        initial.AppendLine("Scope: CPU state, engine memory accounting, and observed render calls (no GPU pixel/descriptor readback).");
         initial.AppendLine("Paths are redacted for the current user profile. Save contents, account tokens and full environment are not collected.");
         ClearStages();
         Section(initial, "系统、进程与显示", SystemSection);
@@ -63,8 +63,8 @@ internal static partial class RenderDebugReport
         timer = Stopwatch.StartNew(); Collecting = true;
         application.OnUpdate += Tick;
         application.BeforeGraphicsShutdown += Cancel;
-        Messages.Message("正在采集 " + seconds + " 秒渲染诊断。" + (hdr ? "请先保持未开火，再触发曳光弹，最后等待消失。" : "") + "完成后自动复制并保存报告。", MessageTypeDefOf.NeutralEvent, false);
-        if (hdr) Log.Message("[RimUnity] HDR 明暗诊断开始（20秒），build=hdr-light-trace-v2，MVID=" + typeof(RenderDebugReport).Assembly.ManifestModule.ModuleVersionId);
+        Messages.Message("正在采集 " + seconds + " 秒渲染诊断。" + (hdr ? "请先保持画面静止，再触发发光特效并等待其消失。" : "") + "完成后将自动复制并保存报告。", MessageTypeDefOf.NeutralEvent, false);
+        if (hdr) Log.Message("[RimUnity] 开始 HDR 明暗诊断（" + seconds + " 秒），MVID=" + typeof(RenderDebugReport).Assembly.ManifestModule.ModuleVersionId);
     }
     private static void Tick()
     {

@@ -66,7 +66,7 @@ internal sealed partial class ParticleDebugWindow : Window
                 if (Widgets.ButtonText(new UnityEngine.Rect(buttonWidth + 10, y, buttonWidth, row), "恢复全部")) hiddenMaterialIds.Clear();
             }
             y += row + 8;
-            Widgets.Label(new UnityEngine.Rect(0, y, rect.width, row * 2), "开启后触发特效；每实例每材质最多每 0.5 秒采样，最多 256 项。记录实际提交的 CPU 网格与材质，不能证明 GPU 最终采样结果。");
+            Widgets.Label(new UnityEngine.Rect(0, y, rect.width, row * 2), "开启后触发特效即可记录；每实例每材质每 0.5 秒最多采样一次，上限 256 项。仅记录 CPU 侧提交的网格与材质信息，不包含 GPU 最终渲染结果。");
             y += row * 2 + 8;
             var body = new UnityEngine.Rect(0, y, rect.width, Mathf.Max(1, rect.height - y - 8));
             float left = Mathf.Min(320, rect.width * .35f);

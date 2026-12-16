@@ -23,7 +23,8 @@ public sealed partial class ParticleSystemRenderer
     private StreamElement[] particleStreamPlan = Array.Empty<StreamElement>(), vertexStreamPlan = Array.Empty<StreamElement>();
     [InlineArray(12)] private struct StreamValues { private float element; }
     private StreamValues preparedStreamValues;
-    private bool streamValuesPrepared;
+    private bool streamValuesPrepared, atlasPrefix;
+    private int uvVertexIdOffset = -1;
     private enum StreamPacking { Default, UVOnly, Zero, General }
     private StreamPacking streamPacking;
     private bool streamUsesVelocity;
@@ -85,7 +86,7 @@ public sealed partial class ParticleSystemRenderer
             or ParticleSystemVertexStream.AnimBlend or ParticleSystemVertexStream.AnimFrame or ParticleSystemVertexStream.SizeX or ParticleSystemVertexStream.Rotation
             or ParticleSystemVertexStream.RotationSpeed or ParticleSystemVertexStream.Speed or ParticleSystemVertexStream.AgePercent or ParticleSystemVertexStream.InvStartLifetime
             or ParticleSystemVertexStream.StableRandomX or ParticleSystemVertexStream.VaryingRandomX or ParticleSystemVertexStream.Custom1X or ParticleSystemVertexStream.Custom2X => 1,
-        _ => throw new NotSupportedException("粒子顶点流尚未接通：" + stream)
+        _ => throw new NotSupportedException("暂不支持该粒子顶点流：" + stream)
     };
 
     //随机四元组保持粒子内稳定；VaryingRandom 的具体噪声序列不承诺与 Unity 相同。
@@ -114,37 +115,57 @@ public sealed partial class ParticleSystemRenderer
             case StreamPacking.Zero:
                 packedUV.Add(default); custom1.Add(default); custom2.Add(default); return;
         }
+        PackGeneral(uvValue, c1, c2, out var first, out var second, out var third);
+        packedUV.Add(first); custom1.Add(second); custom2.Add(third);
+    }
+
+    private void PackGeneral(Vector2 uvValue, Vector4 c1, Vector4 c2, out Vector4 first, out Vector4 second, out Vector4 third)
+    {
+        if (streamValuesPrepared && atlasPrefix)
+        {
+            Vector4 next = NextFrameUV(uvValue);
+            first = new Vector4(uvValue.x, uvValue.y, next.x, next.y);
+            ref var v = ref preparedStreamValues;
+            second = new Vector4(v[4], v[5], v[6], v[7]);
+            third = new Vector4(v[8], v[9], v[10], v[11]);
+            return;
+        }
         Span<float> values = stackalloc float[12];
         if (streamValuesPrepared)
         {
             ReadOnlySpan<float> template = preparedStreamValues; template.CopyTo(values);
-            foreach (var item in vertexStreamPlan)
-            {
-                // The layout admits only these vertex-varying streams. Write their
-                // known component counts directly, preserving offsets and UV2 math.
-                int offset = item.Offset;
-                switch (item.Stream)
-                {
-                    case ParticleSystemVertexStream.UV:
-                        values[offset] = uvValue.x; values[offset + 1] = uvValue.y; break;
-                    case ParticleSystemVertexStream.UV2:
-                        Vector4 nextUV = NextFrameUV(uvValue);
-                        values[offset] = nextUV.x; values[offset + 1] = nextUV.y; break;
-                    case ParticleSystemVertexStream.UV3:
-                        values[offset] = streamUV3.x; values[offset + 1] = streamUV3.y; break;
-                    case ParticleSystemVertexStream.UV4:
-                        values[offset] = streamUV4.x; values[offset + 1] = streamUV4.y; break;
-                    case ParticleSystemVertexStream.VertexID:
-                        values[offset] = streamVertexId; break;
-                    default: throw new InvalidOperationException("Invalid vertex stream plan: " + item.Stream);
-                }
-            }
+            WriteVertexStreams(values, uvValue);
         }
         else { values.Clear(); PackUnpreparedStreams(values, uvValue, c1, c2); }
-        packedUV.Add(new Vector4(values[0], values[1], values[2], values[3]));
-        custom1.Add(new Vector4(values[4], values[5], values[6], values[7]));
-        custom2.Add(new Vector4(values[8], values[9], values[10], values[11]));
+        first = new Vector4(values[0], values[1], values[2], values[3]);
+        second = new Vector4(values[4], values[5], values[6], values[7]);
+        third = new Vector4(values[8], values[9], values[10], values[11]);
     }
+    private void WriteVertexStreams(Span<float> values, Vector2 uvValue)
+    {
+        foreach (var item in vertexStreamPlan)
+        {
+            // The layout admits only these vertex-varying streams. Write their
+            // known component counts directly, preserving offsets and UV2 math.
+            int offset = item.Offset;
+            switch (item.Stream)
+            {
+                case ParticleSystemVertexStream.UV:
+                    values[offset] = uvValue.x; values[offset + 1] = uvValue.y; break;
+                case ParticleSystemVertexStream.UV2:
+                    Vector4 nextUV = NextFrameUV(uvValue);
+                    values[offset] = nextUV.x; values[offset + 1] = nextUV.y; break;
+                case ParticleSystemVertexStream.UV3:
+                    values[offset] = streamUV3.x; values[offset + 1] = streamUV3.y; break;
+                case ParticleSystemVertexStream.UV4:
+                    values[offset] = streamUV4.x; values[offset + 1] = streamUV4.y; break;
+                case ParticleSystemVertexStream.VertexID:
+                    values[offset] = streamVertexId; break;
+                default: throw new InvalidOperationException("Invalid vertex stream plan: " + item.Stream);
+            }
+        }
+    }
+
     private void PackUnpreparedStreams(Span<float> values, Vector2 uvValue, Vector4 c1, Vector4 c2)
     {
         int offset = 0;

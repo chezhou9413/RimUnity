@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using RimUnity.Serialization;
 
 namespace RimUnity.Assets;
@@ -13,6 +14,7 @@ internal sealed class ValueReader
     private static readonly Dictionary<(Type, string, bool), MemberInfo> bindings = new();
     private readonly AssetCatalog catalog;
     private readonly IReadOnlyDictionary<string, RimUnity.Object> objects;
+    internal bool PrefabFields { get; init; }
     internal ValueReader(AssetCatalog catalog, IReadOnlyDictionary<string, RimUnity.Object> objects)
     { this.catalog = catalog; this.objects = objects; }
 
@@ -70,36 +72,97 @@ internal sealed class ValueReader
         throw new NotSupportedException($"未实现的数学类型：{t.FullName}");
     }
 
-    //可序列化私有字段包括基类字段；属性仅用于显式内置组件适配。
     internal void Apply(object target, IEnumerable<MemberData> members)
     {
-        foreach (MemberData member in members)
+        Type type = target.GetType();
+        if (PrefabFields && members is List<MemberData> fields && (type == typeof(ParticleSystem) ||
+            type == typeof(ParticleSystemRenderer) || type == typeof(AnimationCurve) ||
+            type == typeof(Gradient) || type.DeclaringType == typeof(ParticleSystem)))
         {
-            try
+            ApplyPrefabFields(target, type, fields);
+            return;
+        }
+        foreach (MemberData member in members) ApplyMember(target, member, null);
+    }
+
+    // Exported lists belong to the catalog. Keep only metadata and boxed value
+    // copies with their lifetime. Key arrays are private inputs to copying setters.
+    private static readonly ConditionalWeakTable<List<MemberData>, FieldPlan> plans = new();
+    private sealed class FieldPlan
+    {
+        internal Type type;
+        internal (MemberInfo binding, object constant)[] entries;
+    }
+
+    private void ApplyPrefabFields(object target, Type type, List<MemberData> fields)
+    {
+        if (!plans.TryGetValue(fields, out var plan) || plan.type != type)
+        {
+            plan = new FieldPlan { type = type, entries = new (MemberInfo, object)[fields.Count] };
+            for (int i = 0; i < fields.Count; i++)
             {
-                MemberInfo binding = ResolveMember(target.GetType(), member);
-                if (binding is PropertyInfo property)
+                var member = fields[i];
+                try
                 {
-                    if (member.value.kind == "event") EventBinder.Bind(property.GetValue(target), member.value.calls, this, objects);
-                    else property.SetValue(target, Read(member.value, property.PropertyType));
+                    var binding = ResolveMember(type, member);
+                    object constant = null;
+                    if (binding is FieldInfo field && IsConstant(member.value, field.FieldType))
+                        constant = Read(member.value, field.FieldType);
+                    // These sealed types clone their inputs before sorting. Each
+                    // instance still owns its mutable curve, gradient and key arrays.
+                    if (binding is PropertyInfo property && member.value.kind == "array" &&
+                        (type == typeof(AnimationCurve) && property.Name == nameof(AnimationCurve.keys) ||
+                         type == typeof(Gradient) && property.Name is nameof(Gradient.colorKeys) or nameof(Gradient.alphaKeys)))
+                        constant = Read(member.value, property.PropertyType);
+                    plan.entries[i] = (binding, constant);
                 }
-                else
-                {
-                    var field = (FieldInfo)binding;
-                    if (member.value.kind == "event")
-                    {
-                        object ev = Activator.CreateInstance(field.FieldType);
-                        EventBinder.Bind(ev, member.value.calls, this, objects);
-                        field.SetValue(target, ev);
-                    }
-                    else field.SetValue(target, Read(member.value, field.FieldType));
-                }
+                catch (Exception ex) { throw new InvalidOperationException($"还原 {type.FullName}.{member.name} 失败", ex); }
             }
-            catch (Exception ex) { throw new InvalidOperationException($"还原 {target.GetType().FullName}.{member.name} 失败", ex); }
+            plans.AddOrUpdate(fields, plan);
+        }
+        for (int i = 0; i < plan.entries.Length; i++)
+        {
+            var (binding, constant) = plan.entries[i];
+            ApplyMember(target, fields[i], binding, constant);
         }
     }
 
-    //实例化只缓存类型元数据，不持有模板、组件或存档实例。
+    private static bool IsConstant(ValueData value, Type type)
+    {
+        if (type.IsPrimitive || type.IsEnum) return value.kind is "number" or "integer" or "bool" or "specialNumber";
+        if (value.kind == "vector") return type.IsValueType;
+        if (value.kind != "data" || type != typeof(ParticleSystem.MinMaxCurve)) return false;
+        foreach (var child in value.fields)
+            if (child.value.kind is not ("number" or "integer" or "specialNumber" or "null")) return false;
+        return true;
+    }
+
+    private void ApplyMember(object target, MemberData member, MemberInfo binding, object constant = null)
+    {
+        try
+        {
+            binding ??= ResolveMember(target.GetType(), member);
+            if (binding is PropertyInfo property)
+            {
+                if (member.value.kind == "event") EventBinder.Bind(property.GetValue(target), member.value.calls, this, objects);
+                else property.SetValue(target, constant ?? Read(member.value, property.PropertyType));
+            }
+            else
+            {
+                var field = (FieldInfo)binding;
+                if (member.value.kind == "event")
+                {
+                    object ev = Activator.CreateInstance(field.FieldType);
+                    EventBinder.Bind(ev, member.value.calls, this, objects);
+                    field.SetValue(target, ev);
+                }
+                else field.SetValue(target, constant ?? Read(member.value, field.FieldType));
+            }
+        }
+        catch (Exception ex) { throw new InvalidOperationException($"还原 {target.GetType().FullName}.{member.name} 失败", ex); }
+    }
+
+    //全局绑定表只缓存类型元数据。
     private static MemberInfo ResolveMember(Type type, MemberData member)
     {
         var key = (type, member.name, member.property);

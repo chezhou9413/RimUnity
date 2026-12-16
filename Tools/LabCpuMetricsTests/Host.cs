@@ -60,13 +60,14 @@ namespace RimUnity
         internal string name;
         internal IndexFormat indexFormat;
         internal int vertexCount;
+        internal bool HasPackedParticleVertices { get; private set; }
         internal int VertexCapacity;
         internal bool Destroyed;
         internal readonly List<int> Indices = new();
         internal readonly List<List<int>> Submeshes = new();
         internal static bool FailAppend;
         internal void MarkDynamic() { }
-        internal void Clear() { vertexCount = 0; Indices.Clear(); Submeshes.Clear(); }
+        internal void Clear() { vertexCount = 0; HasPackedParticleVertices = false; Indices.Clear(); Submeshes.Clear(); }
         internal void AppendStripGeometry(List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents,
             List<Color> colors, List<Vector2> uv, List<int> indices, int submesh)
             => AppendParticleGeometry(vertices, normals, tangents, null, null, null, null, indices, submesh);
@@ -76,6 +77,7 @@ namespace RimUnity
             if (FailAppend) throw new InvalidOperationException("fixture append failure");
             while (Submeshes.Count <= submesh) Submeshes.Add(new());
             foreach (int index in indices) { Indices.Add(index + vertexCount); Submeshes[submesh].Add(index + vertexCount); }
+            if (vertexCount == 0) HasPackedParticleVertices = packed is { Count: > 0 };
             vertexCount += packed?.Count ?? vertices.Count;
             VertexCapacity = Math.Max(VertexCapacity, vertexCount);
         }

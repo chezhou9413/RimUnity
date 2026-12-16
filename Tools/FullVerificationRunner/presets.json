@@ -1,0 +1,14 @@
+[
+  "Bundles/furnituremod/Assets/Nivarian/ParticlePrefab/FurnitureMod/particle_crystal_lamp_04.prefab",
+  "Bundles/furnituremod/Assets/Nivarian/ParticlePrefab/FurnitureMod/particle_coldfireParticle.prefab",
+  "Bundles/furnituremod/Assets/Nivarian/ParticlePrefab/FurnitureMod/particle_plantGrowing.prefab",
+  "Bundles/furnituremod/Assets/Nivarian/ParticlePrefab/FurnitureMod/particle_birthdayribbon.prefab",
+  "Bundles/nivarianmentalpsycast/Assets/Nivarian/ParticlePrefab/MentalPsycastMod/particle_breedingLamp.prefab",
+  "Bundles/nivarian/Assets/Nivarian/ParticlePrefab/CoreMod/particle_orbital_fireworks.prefab",
+  "Bundles/nivarian/Assets/Nivarian/ParticlePrefab/CoreMod/particle_bloom.prefab",
+  "Bundles/nivarian/Assets/Nivarian/ParticlePrefab/CoreMod/Continium/particle_continium_destroy.prefab",
+  "Bundles/nivarian/Assets/Nivarian/LineRendererPrefab/Core/line_psyBeam.prefab",
+  "Bundles/nivarian/Assets/Nivarian/LineRendererPrefab/Core/line_continium_connection.prefab",
+  "Bundles/nivarianweapon/Assets/Nivarian/TrailPrefab/WeaponMod/trail_rainbow_star.prefab",
+  "Bundles/nivarian/Assets/Nivarian/TrailPrefab/CoreMod/trail_eyeRed.prefab"
+]

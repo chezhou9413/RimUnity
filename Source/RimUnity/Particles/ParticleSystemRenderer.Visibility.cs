@@ -9,12 +9,13 @@ public sealed partial class ParticleSystemRenderer
     internal bool AnimationVisible(ParticleSystem system, Camera camera, Matrix4x4 viewProjection)
     {
         if (system.trails.enabled || renderMode == ParticleSystemRenderMode.Mesh)
-            throw new NotSupportedException("Legacy Animation 的粒子可见性裁剪尚未接通网格和拖尾。");
+            throw new NotSupportedException("Legacy Animation 的粒子可见性裁剪暂不支持网格和拖尾。");
         if (sharedMaterial == null || renderMode == ParticleSystemRenderMode.None || maxParticleSize <= 0) return false;
-        var cameraState = new ParticleCameraState(camera, null, allowRoll);
+        var cameraState = new ParticleCameraState(camera, null, allowRoll)
+            { LocalRotation = alignment == ParticleSystemRenderSpace.Local ? system.transform.rotation : null, SizeLimits = BillboardSizeLimits() };
         for (int i = 0; i < system.count; i++)
         {
-            ParticleSystem.Particle particle = system.particles[i];
+            ref readonly var particle = ref system.particles[i];
             Vector3 center = system.WorldPosition(particle), size = Vector3.Scale(system.SizeAt(particle), system.ParticleScale(particle));
             BillboardAxes(system, particle, in cameraState, center, size, out Vector3 x, out Vector3 y);
             if (Rendering.AnimationVisibility.Intersects(viewProjection, BillboardBounds(center, x, y, pivot))) return true;
@@ -28,7 +29,7 @@ public sealed partial class ParticleSystemRenderer
             new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x), Mathf.Abs(x.y) + Mathf.Abs(y.y), Mathf.Abs(x.z) + Mathf.Abs(y.z)) * 2);
 
     //绘制和裁剪共用此步骤，避免拉伸粒子或最小屏幕尺寸被低估。
-    private void BillboardAxes(ParticleSystem s, ParticleSystem.Particle p, in ParticleCameraState cameraState, Vector3 center, Vector3 size,
+    private void BillboardAxes(ParticleSystem s, in ParticleSystem.Particle p, in ParticleCameraState cameraState, Vector3 center, Vector3 size,
         out Vector3 x, out Vector3 y)
         => BillboardAxesPrepared(s, p, in cameraState, center, size,
             alignment == ParticleSystemRenderSpace.Velocity || renderMode == ParticleSystemRenderMode.Stretch ? s.WorldVelocity(p) : default,
@@ -77,7 +78,13 @@ public sealed partial class ParticleSystemRenderer
                 Quaternion view = BillboardAlignment(s, in cameraState, center, worldVelocity);
                 right = view * Vector3.right; up = view * Vector3.up;
             }
-            float angle = p.rotation * Mathf.Deg2Rad, co = Mathf.Cos(angle), si = Mathf.Sin(angle);
+            float co = 1, si = 0;
+            if (BitConverter.SingleToInt32Bits(p.rotation) != 0)
+            {
+                float angle = p.rotation * Mathf.Deg2Rad;
+                co = Mathf.Cos(angle); si = Mathf.Sin(angle);
+            }
+            // Preserve signed zero and non-finite components even for +0 rotation.
             x = right * co - up * si; y = up * co + right * si;
         }
         x *= size.x * .5f; y *= size.y * .5f;

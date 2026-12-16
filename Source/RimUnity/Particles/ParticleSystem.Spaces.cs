@@ -25,7 +25,7 @@ public sealed partial class ParticleSystem
 
     //模块坐标轴只旋转；世界移动速度另按位置变换的线性部分求值。
     internal Vector3 WorldVector(Vector3 vector) => SimulationTransform != null ? SimulationTransform.TransformDirection(vector) : vector;
-    internal Vector3 WorldVelocity(Particle particle)
+    internal Vector3 WorldVelocity(in Particle particle)
     {
         Vector3 velocity = particle.totalVelocity;
         if (particle.eventSpace is { local: true } space) return space.rotation * Vector3.Scale(velocity, space.scale);
@@ -40,7 +40,7 @@ public sealed partial class ParticleSystem
         : transform.TransformPoint(position);
 
     //事件结束后保留其最后缩放，避免残留粒子的尺寸突然跟回组件。
-    internal Vector3 ParticleScale(Particle particle) => particle.eventSpace is { local: true } space ? space.scale : EventScale;
+    internal Vector3 ParticleScale(in Particle particle) => particle.eventSpace is { local: true } space ? space.scale : EventScale;
 
     //零缩放轴没有可逆坐标，将其折叠到局部原点。
     private static Vector3 DivideScale(Vector3 value, Vector3 scale) => new(

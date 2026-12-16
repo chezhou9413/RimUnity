@@ -19,7 +19,7 @@ public sealed partial class ParticleSystem
         p.rotation3D += p.angularVelocity3D * dt;
     }
 
-    private void Integrate(ref Particle p, float dt, Vector3? systemGravity)
+    private void Integrate(ref Particle p, float dt, Vector3? systemGravity, in IntegrationStep step)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var particleDetailScope = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.Integrate);
@@ -31,7 +31,7 @@ public sealed partial class ParticleSystem
 #endif
         float age = Age(p), r = Random(p.randomSeed, 20);
         Vector3 force = systemGravity ?? ConvertSpace(new Vector3(0, -9.81f * main.gravityModifier.Evaluate(age, r), 0),
-            ParticleSystemSimulationSpace.World, p.eventSpace);
+            ParticleSystemSimulationSpace.World, p.eventSpace, in step);
         if (forceOverLifetime.enabled)
         {
 #if RIMUNITY_PARTICLE_ANALYSIS
@@ -39,7 +39,7 @@ public sealed partial class ParticleSystem
 #endif
 
             float f = forceOverLifetime.randomized ? Random01() : r;
-            force += ConvertSpace(new Vector3(forceOverLifetime.x.Evaluate(age, f), forceOverLifetime.y.Evaluate(age, f), forceOverLifetime.z.Evaluate(age, f)), forceOverLifetime.space, p.eventSpace);
+            force += ConvertSpace(new Vector3(forceOverLifetime.x.Evaluate(age, f), forceOverLifetime.y.Evaluate(age, f), forceOverLifetime.z.Evaluate(age, f)), forceOverLifetime.space, p.eventSpace, in step);
         }
         force += ExternalAcceleration(p);
         p.velocity += force * dt;
@@ -54,14 +54,14 @@ public sealed partial class ParticleSystem
             float speed = m.speedModifier.Evaluate(age, r);
             Vector3 linear = new(m.x.Evaluate(age, r), m.y.Evaluate(age, r), m.z.Evaluate(age, r));
             Vector3 offset = new(m.orbitalOffsetX.Evaluate(age, r), m.orbitalOffsetY.Evaluate(age, r), m.orbitalOffsetZ.Evaluate(age, r));
-            Vector3 center = (p.eventSpace?.position ?? transform.position) + (m.space == ParticleSystemSimulationSpace.Local ? transform.TransformDirection(offset) : offset);
-            Vector3 radius = WorldPosition(p) - center;
-            if (m.space == ParticleSystemSimulationSpace.Local) radius = transform.InverseTransformDirection(radius);
+            Vector3 center = (p.eventSpace?.position ?? step.Origin) + (m.space == ParticleSystemSimulationSpace.Local ? step.Local * offset : offset);
+            Vector3 radius = step.Positions.WorldPosition(p) - center;
+            if (m.space == ParticleSystemSimulationSpace.Local) radius = step.InverseLocal * radius;
             linear += radius.normalized * m.radial.Evaluate(age, r);
             Vector3 angular = new(m.orbitalX.Evaluate(age, r), m.orbitalY.Evaluate(age, r), m.orbitalZ.Evaluate(age, r));
             //以旋转位移求轨道速度，避免显式叉积积分让圆轨道逐帧膨胀。
             Vector3 orbital = dt > 0 ? (Quaternion.Euler(angular * (dt * speed * Mathf.Rad2Deg)) * radius - radius) / dt : Vector3.zero;
-            v = (v + ConvertSpace(linear, m.space, p.eventSpace)) * speed + ConvertSpace(orbital, m.space, p.eventSpace);
+            v = (v + ConvertSpace(linear, m.space, p.eventSpace, in step)) * speed + ConvertSpace(orbital, m.space, p.eventSpace, in step);
         }
         if (limitVelocityOverLifetime.enabled)
         {
@@ -78,12 +78,14 @@ public sealed partial class ParticleSystem
             Vector3 limited;
             if (m.separateAxes)
             {
-                Vector3 inSpace = ToModuleSpace(v, m.space, p.eventSpace);
-                limited = ConvertSpace(new Vector3(Mathf.Clamp(inSpace.x, -m.limitX.Evaluate(age, r), m.limitX.Evaluate(age, r)),
-                    Mathf.Clamp(inSpace.y, -m.limitY.Evaluate(age, r), m.limitY.Evaluate(age, r)), Mathf.Clamp(inSpace.z, -m.limitZ.Evaluate(age, r), m.limitZ.Evaluate(age, r))), m.space, p.eventSpace);
+                Vector3 inSpace = ToModuleSpace(v, m.space, p.eventSpace, in step);
+                float x = m.limitX.Evaluate(age, r), y = m.limitY.Evaluate(age, r), z = m.limitZ.Evaluate(age, r);
+                limited = ConvertSpace(new Vector3(Mathf.Clamp(inSpace.x, -x, x), Mathf.Clamp(inSpace.y, -y, y),
+                    Mathf.Clamp(inSpace.z, -z, z)), m.space, p.eventSpace, in step);
             }
             else limited = Vector3.ClampMagnitude(v, Mathf.Max(0, m.limit.Evaluate(age, r)));
-            Vector3 change = (limited - v) * (1 - Mathf.Pow(1 - Mathf.Clamp01(m.dampen), dt * 60));
+            // Birth offsets and lifetime clipping can shorten an individual integration.
+            Vector3 change = (limited - v) * (dt == step.Duration ? step.Damping : DampingFactor(m.dampen, dt));
             v += change; p.velocity += change;
         }
         if (noise.enabled)
@@ -122,6 +124,9 @@ public sealed partial class ParticleSystem
     //无限寿命保持曲线起点；有限寿命仍尊重脚本对粒子快照剩余时间的修改。
     internal static float Age(in Particle p) => p.startLifetime > 0
         ? float.IsPositiveInfinity(p.startLifetime) ? 0 : Mathf.Clamp01(1 - p.remainingLifetime / p.startLifetime) : 1;
+    internal Color32 Color32At(in Particle p)
+        => !colorOverLifetime.enabled && !colorBySpeed.enabled ? p.startColor : (Color32)ColorAt(p);
+
     internal Color ColorAt(in Particle p)
     {
         // Color32 conversion is finite; multiplying by white twice cannot change it.
@@ -152,6 +157,9 @@ public sealed partial class ParticleSystem
         return size;
     }
 
+    private static float DampingFactor(float dampen, float dt)
+        => 1 - Mathf.Pow(1 - Mathf.Clamp01(dampen), dt * 60);
+
     //坐标轴模块显式转换空间，避免世界力随发射器旋转。
     private Vector3 ConvertSpace(Vector3 v, ParticleSystemSimulationSpace space, EventSpace eventSpace)
     {
@@ -162,18 +170,28 @@ public sealed partial class ParticleSystem
         Vector3 world = space == ParticleSystemSimulationSpace.Local ? transform.TransformDirection(v) : v;
         return FromWorldVector(world, eventSpace);
     }
-    private Vector3 ToModuleSpace(Vector3 v, ParticleSystemSimulationSpace space, EventSpace eventSpace)
+    private static Vector3 ConvertSpace(Vector3 v, ParticleSystemSimulationSpace space, EventSpace eventSpace, in IntegrationStep step)
+    {
+#if RIMUNITY_PARTICLE_ANALYSIS
+        Diagnostics.LabParticleDetail.Work(Diagnostics.ParticleDetailWork.SpaceConversions);
+#endif
+        Vector3 world = space == ParticleSystemSimulationSpace.Local ? step.Local * v : v;
+        return eventSpace is { local: true } ? Quaternion.Inverse(eventSpace.rotation) * world
+            : step.Transformed ? step.InverseSimulation * world : world;
+    }
+
+    private static Vector3 ToModuleSpace(Vector3 v, ParticleSystemSimulationSpace space, EventSpace eventSpace, in IntegrationStep step)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         Diagnostics.LabParticleDetail.Work(Diagnostics.ParticleDetailWork.SpaceConversions);
 #endif
 
-        Vector3 world = WorldVector(v, eventSpace);
-        return space == ParticleSystemSimulationSpace.Local ? transform.InverseTransformDirection(world) : world;
+        Vector3 world = eventSpace is { local: true } ? eventSpace.rotation * v : step.Transformed ? step.Simulation * v : v;
+        return space == ParticleSystemSimulationSpace.Local ? step.InverseLocal * world : world;
     }
 
     //同一播放周期共享三维旋涡场，粒子种子只影响强度和重映射曲线。
-    private Vector3 NoiseVector(Particle p, float age)
+    private Vector3 NoiseVector(in Particle p, float age)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var particleDetailScope = Diagnostics.LabParticleDetail.MeasureNoise();

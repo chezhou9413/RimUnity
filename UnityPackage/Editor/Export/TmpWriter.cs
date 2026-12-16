@@ -13,14 +13,14 @@ namespace RimUnity.Editor
         internal static void Component(TextMeshProUGUI text, ComponentData data, ValueWriter writer, string path)
         {
             if (text.font == null) throw new InvalidOperationException(path + "：TMP 字体未指定。");
-            if ((text.fontStyle & ~(FontStyles.Bold | FontStyles.Italic)) != 0 || text.enableVertexGradient || text.isRightToLeftText) throw new NotSupportedException(path + "：TMP 支持普通、粗体与斜体，其他字体样式／顶点渐变／RTL 尚未接通。");
+            if ((text.fontStyle & ~(FontStyles.Bold | FontStyles.Italic)) != 0 || text.enableVertexGradient || text.isRightToLeftText) throw new NotSupportedException(path + "：TMP 当前仅支持普通、粗体和斜体，暂不支持其他字体样式、顶点渐变或 RTL。");
             if (text.overflowMode != TextOverflowModes.Overflow && text.overflowMode != TextOverflowModes.Masking
                 && text.overflowMode != TextOverflowModes.Truncate && text.overflowMode != TextOverflowModes.Ellipsis)
-                throw new NotSupportedException(path + "：TMP 分页和链接溢出尚未接通。");
+                throw new NotSupportedException(path + "：暂不支持 TMP 分页（Page）和链接（Linked）溢出模式。");
             foreach (string name in new[] { "text", "font", "fontSize", "fontSizeMin", "fontSizeMax", "enableAutoSizing", "enableWordWrapping", "richText", "enableKerning", "overflowMode", "alignment", "characterSpacing", "lineSpacing", "margin", "color", "raycastTarget", "maskable", "faceColor", "outlineColor", "outlineWidth" }) data.members.Add(writer.Property(text, name, path));
             Material material = text.fontSharedMaterial;
             if (material == null || !material.HasProperty("_GradientScale")) throw new NotSupportedException(path + "：仅支持 TMP SDF 字体材质。");
-            foreach (string keyword in new[] { "UNDERLAY_ON", "UNDERLAY_INNER", "GLOW_ON", "BEVEL_ON" }) if (material.IsKeywordEnabled(keyword)) throw new NotSupportedException(path + "：TMP 材质特性尚未接通：" + keyword);
+            foreach (string keyword in new[] { "UNDERLAY_ON", "UNDERLAY_INNER", "GLOW_ON", "BEVEL_ON" }) if (material.IsKeywordEnabled(keyword)) throw new NotSupportedException(path + "：暂不支持 TMP 材质特性：" + keyword);
             bool bold = (text.fontStyle & FontStyles.Bold) != 0;
             data.members.Add(new MemberData { name = "italicSlant", property = true, value = writer.Write((text.fontStyle & FontStyles.Italic) != 0 ? text.font.italicStyle * .01f : 0f, path) });
             float weight = material.GetFloat(bold ? "_WeightBold" : "_WeightNormal") / 4f;

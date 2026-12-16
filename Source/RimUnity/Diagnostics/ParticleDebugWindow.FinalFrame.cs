@@ -78,6 +78,6 @@ internal sealed partial class ParticleDebugWindow
             bool found = draw.Mesh.Layout.TryGetAttribute(input.semantic, out var attribute);
             report.AppendLine("顶点输入 location=" + input.location + " / " + input.semantic + " / required=" + input.required + " / meshPresent=" + found + (found ? " / offset=" + attribute.OffsetBytes : " / fallback=" + input.defaultValue));
         }
-        report.AppendLine("此处记录解析后的 CPU 绘制资源；仍未读回 Vulkan 描述符或像素。");
+        report.AppendLine("注：以上为 CPU 侧提交的绘制资源，不包含 GPU 描述符或最终像素结果。");
     }
 }

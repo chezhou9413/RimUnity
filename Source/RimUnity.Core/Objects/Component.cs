@@ -7,7 +7,7 @@ namespace RimUnity;
 public class Component : Object
 {
     internal GameObject Owner;
-    public GameObject gameObject => Owner ?? throw new InvalidOperationException("组件尚未通过 AddComponent 挂接。");
+    public GameObject gameObject => Owner ?? throw new InvalidOperationException("该组件尚未挂载到任何 GameObject。");
     public Transform transform => gameObject.transform;
     public override string name { get => Owner is null ? base.name : Owner.name; set { if (Owner is null) base.name = value; else Owner.name = value; } }
     public T GetComponent<T>() => gameObject.GetComponent<T>();

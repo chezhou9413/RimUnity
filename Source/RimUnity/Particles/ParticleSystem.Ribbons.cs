@@ -21,7 +21,7 @@ public sealed partial class ParticleSystem
         int number = Math.Max(1, trails.ribbonCount);
         foreach (int index in ribbonOrder)
         {
-            Particle p = particles[index];
+            ref readonly Particle p = ref particles[index];
             if (Random(p.randomSeed, 61) >= trails.ratio) continue;
             var key = ((int)(p.identity % (ulong)number), trails.splitSubEmitterRibbons ? p.eventSpace : null);
             if (!ribbons.TryGetValue(key, out var ribbon)) ribbons.Add(key, ribbon = RentTrail());

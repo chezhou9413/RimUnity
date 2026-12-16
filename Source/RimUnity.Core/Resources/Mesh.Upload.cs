@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Waylith.Graphics.Meshes;
 
 namespace RimUnity;
@@ -10,6 +11,7 @@ public sealed partial class Mesh
     private readonly List<VertexAttribute> attributes = new();
     private VertexLayout uploadLayout;
     private int layoutMask = -1;
+    private bool stripLayout;
 
     //通道数量每次检查，布局仅在通道组合变化时重新建立。
     private unsafe void Flush()
@@ -33,6 +35,7 @@ public sealed partial class Mesh
             for (int i = 0; i < 8; i++)
                 if (packed && i < 3 || texcoords[i]?.Count > 0) attributes.Add(new(MeshArrays.TexCoordSemantic(i), VertexAttributeFormat.Float32, 4));
             uploadLayout = new VertexLayout(attributes); layoutMask = mask;
+            stripLayout = MatchesStripLayout(uploadLayout, mask);
         }
         int indexCount = 0;
         for (int i = 0; i < activeSubmeshes; i++) { ValidateIndices(submeshes[i]); indexCount = checked(indexCount + submeshes[i].Count); }
@@ -73,11 +76,14 @@ public sealed partial class Mesh
             for (int s = 0; s < activeSubmeshes; s++)
             {
                 int start = cursor;
-                foreach (int index in submeshes[s])
+                var source = CollectionsMarshal.AsSpan(submeshes[s]);
+                if (format == IndexFormat.UInt32)
                 {
-                    if (format == IndexFormat.UInt32) ((uint*)indicesTarget)[cursor++] = (uint)index;
-                    else ((ushort*)indicesTarget)[cursor++] = checked((ushort)index);
+                    // Validated above. Nonnegative int indices have the same bit layout as uint.
+                    source.CopyTo(new Span<int>((int*)indicesTarget + cursor, source.Length));
+                    cursor += source.Length;
                 }
+                else foreach (int index in source) ((ushort*)indicesTarget)[cursor++] = checked((ushort)index);
                 var bounds = particleBoundsValid && s < particleSubmeshBounds.Count ? particleSubmeshBounds[s] : meshBounds;
                 Vector3 subMin = bounds.min, subMax = bounds.max;
                 storage.SetSubMesh(s, new(start, cursor - start, bounds: new MeshBounds(subMin.x, subMin.y, subMin.z, subMax.x, subMax.y, subMax.z)));

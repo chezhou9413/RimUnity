@@ -18,7 +18,14 @@ public struct Vector2 : IEquatable<Vector2>
     public static Vector2 down => new(0, -1);
     public readonly float sqrMagnitude => x * x + y * y;
     public readonly float magnitude => MathF.Sqrt(sqrMagnitude);
-    public readonly Vector2 normalized => magnitude > 1e-5f ? this / magnitude : zero;
+    public readonly Vector2 normalized
+    {
+        get
+        {
+            float m = magnitude;
+            return m > 1e-5f ? this / m : zero;
+        }
+    }
     public void Normalize() => this = normalized;
     public void Set(float x, float y) { this.x = x; this.y = y; }
     public static float Dot(Vector2 a, Vector2 b) => a.x * b.x + a.y * b.y;

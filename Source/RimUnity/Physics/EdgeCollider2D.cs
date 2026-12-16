@@ -30,7 +30,7 @@ public sealed class EdgeCollider2D : Collider2D
         {
             if (points == null || points.Length < 2) throw new InvalidOperationException("EdgeCollider2D 至少需要两个点。");
             if (useAdjacentStartPoint || useAdjacentEndPoint)
-                throw new NotSupportedException("EdgeCollider2D 的相邻虚拟端点法线尚未实现，不能忽略该设置。");
+                throw new NotSupportedException("暂不支持 EdgeCollider2D 的相邻虚拟顶点（useAdjacentStartPoint / useAdjacentEndPoint）。");
             if (!float.IsFinite(edgeRadius) || edgeRadius < 0) throw new InvalidOperationException("EdgeCollider2D.edgeRadius 必须为有限非负值。");
             var path = new Vector3[points.Length];
             for (int i = 0; i < path.Length; i++) path[i] = WorldPoint(points[i]);

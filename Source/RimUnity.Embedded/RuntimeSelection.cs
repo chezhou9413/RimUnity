@@ -91,7 +91,7 @@ internal static class RuntimeSelection
                 catch (Exception error) when (CandidateError(error))
                 { Reject(rejected, candidate.Payload.Path, error.Message); }
             }
-            if (root == null) throw new InvalidOperationException("没有兼容运行库 / No compatible embedded runtime: " + content.Minimum +
+            if (root == null) throw new InvalidOperationException("未找到兼容的内置运行时 / No compatible embedded runtime: " + content.Minimum +
                 "\n" + string.Join("\n", rejected));
             runtimeOwner = selected.Owner;
             Log.Message($"[RimUnity] Selected embedded runtime: {selected.Payload.Version}; builtAtUtc: {selected.Payload.BuiltAtUtc:O}; provider: {selected.Owner.PackageId}; path: {selected.Payload.Path}; payload: {selected.Payload.Hash}; order: version, UTC build time, ordinal hash");

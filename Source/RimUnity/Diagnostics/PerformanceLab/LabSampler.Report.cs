@@ -11,7 +11,7 @@ namespace RimUnity.Diagnostics;
 //报告保留场景条件与逐帧数据，便于比较不同特效、密度及框架版本。
 internal sealed partial class LabSampler
 {
-    private const string Caveats = "帧间隔包含游戏、其他模组、测试窗口、限帧和等待；不是 GPU 时间。第一条间隔可能不足完整一帧。托管分配与内存是进程级，包含采样自身开销；未测量显存。提交项不是驱动实际 DrawCall。固定模式忽略频率和实例寿命，填满实例并预热后才采样，不含创建成本；固定位置与粒子种子不等于逐帧粒子数恒定或位级重放，原有脚本、动画及实际帧间隔仍然影响表现。创建/销毁模式受并发上限、寿命、每帧 16 个与 8ms 发射预算约束；单次实例化不可中断，预算不是帧耗时保证。达到预算后不追赶积欠发射，实际创建数和限流帧另行记录。资源缓存继续共享；索引扫描不等于冷加载，首次 GPU 上传可能已发生。详细探针开启时会额外影响计时。";
+    private const string Caveats = "帧间隔包含游戏、其他模组、界面及等待耗时，不含 GPU 时间；托管分配为进程级统计（不含显存）。固定模式在实例填满并预热后采样；创建/销毁模式受并发上限及每帧 16 个 / 8ms 创建预算限制。开启详细探针会带来额外计时开销。";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     //分位数只在停止采样后计算，避免每帧排序干扰测量。
@@ -35,11 +35,11 @@ internal sealed partial class LabSampler
             $">33.3ms：{values.Count(v => v > 33.333)} 帧；>100ms：{values.Count(v => v > 100)} 帧\n" +
             $"托管分配 {bytes / 1048576d:F2} MiB（{bytes / Math.Max(.001, Seconds) / 1048576d:F2} MiB/s）\n" +
             $"GC：{g0}/{g1}/{g2}；采样期新建 {last.Spawned} 个实例（{last.Spawned / Math.Max(.001, Seconds):F1}/秒）；限流 {last.ThrottledFrames} 帧\n" +
-            $"粒子绘制提交累计：{beforeBatch} → {afterBatch}，减少 {(beforeBatch - afterBatch) * 100d / Math.Max(1, beforeBatch):F1}%（非 GPU 实测 DrawCall）\n" +
-            $"共享粒子网格上传页累计：{uploadPages}（{uploadPages / (double)count:F2} 页/帧；不含独立回退路径，非 GPU 上传实测次数）\n" +
+            $"粒子绘制提交累计：{beforeBatch} → {afterBatch}，合批减少 {(beforeBatch - afterBatch) * 100d / Math.Max(1, beforeBatch):F1}%\n" +
+            $"共享粒子网格上传页累计：{uploadPages}（{uploadPages / (double)count:F2} 页/帧）\n" +
             $"网格池：开始 {startPool.Pages} 页 → 结束 {endPool.Pages} 页；采样峰值 {samples.Take(count).Max(s => s.ParticlePool.Pages)} 页；上传峰值 {samples.Take(count).Max(s => s.ParticleUploadPages)} 页/帧\n" +
             $"结束池状态：当帧租借 {endPool.UsedThisFrame} 页；空闲 {endPool.IdlePages} 页；顶点容量 {endPool.VertexCapacity}；索引容量 {endPool.IndexCapacity}\n" +
-            $"池内缓冲结束/峰值：托管容量 {endPool.ManagedBufferBytes / 1048576d:F2}/{samples.Take(count).Max(s => s.ParticlePool.ManagedBufferBytes) / 1048576d:F2} MiB；原生 CPU 有效长度 {endPool.NativeCpuBytes / 1048576d:F2}/{samples.Take(count).Max(s => s.ParticlePool.NativeCpuBytes) / 1048576d:F2} MiB（不含 GPU、容器开销与分配器预留）\n" +
+            $"池内缓冲（结束/峰值）：托管容量 {endPool.ManagedBufferBytes / 1048576d:F2}/{samples.Take(count).Max(s => s.ParticlePool.ManagedBufferBytes) / 1048576d:F2} MiB；原生 CPU 有效长度 {endPool.NativeCpuBytes / 1048576d:F2}/{samples.Take(count).Max(s => s.ParticlePool.NativeCpuBytes) / 1048576d:F2} MiB\n" +
             $"工作集（采样前/后独立查询）：{startWorkingSet / 1048576d:F1} → " +
             (endMemoryCaptured ? $"{workingSet / 1048576d:F1} MiB" : "未取得结束值：" + endMemoryError);
     }
@@ -61,7 +61,7 @@ internal sealed partial class LabSampler
                 "\n\n" + Summary() + "\n\n测试条件\n" + config + "\n\n实例创建耗时（包含加载、对象构建及激活；不含销毁和随后帧中的粒子预热，二者仍计入整帧）\n" +
                 string.Join("\n", spawnCosts.OrderByDescending(p => p.Value.MaxMs).Select(p =>
                     $"{p.Key} | 次数 {p.Value.Count} | 首次 {p.Value.FirstMs:F3}ms | 平均 {p.Value.TotalMs / p.Value.Count:F3}ms | 最大 {p.Value.MaxMs:F3}ms | 分配 {p.Value.AllocatedBytes}B")) +
-                "\n\n" + PopulationText() + "\n\n" + CpuText(stages, batchReasons) + "\n\n" + ParticleDetailText() + "\n\n测量边界\n" + Caveats, encoding);
+                "\n\n" + PopulationText() + "\n\n" + CpuText(stages, batchReasons) + "\n\n" + ParticleDetailText() + "\n\n说明\n" + Caveats, encoding);
             File.WriteAllText(prefix + ".json", JsonSerializer.Serialize(new
             {
                 Schema = 8, StartedUtc = startedUtc, StopReason = stopReason, Configuration = configuration,

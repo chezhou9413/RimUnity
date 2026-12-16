@@ -47,7 +47,7 @@ public sealed partial class Mesh
                 || texcoords[0]?.Count != offset || texcoords[1]?.Count != offset || texcoords[2]?.Count != offset)
                 || singleRange && activeSubmeshes != 1))
                 throw new InvalidOperationException("只能追加到相同布局的粒子几何。");
-            if (indices.Count % 3 != 0) throw new ArgumentException("粒子三角形索引数量必须是三的倍数。", nameof(indices));
+            if (indices.Count % 3 != 0) throw new ArgumentException("粒子三角形索引数量必须是 3 的倍数。", nameof(indices));
             ValidateParticleIndices(CollectionsMarshal.AsSpan(indices), count);
             if (count == 0) return;
             // After validation, every rebased index is below this checked vertex count.
@@ -119,21 +119,29 @@ public sealed partial class Mesh
             throw new InvalidOperationException("Incompatible strip page layout.");
         ValidateParticleIndices(CollectionsMarshal.AsSpan(indices), count);
         if (count == 0) return;
-        int end = checked(offset + count);
+        _ = checked(offset + count);
         bool emptyRange = PrepareRange(submesh, offset);
         positions.AddRange(vertices);
         if (normals != null) { normalData.AddRange(normals); tangentData.AddRange(tangents); }
         // Match SetColors and SetUVs without allocating intermediate channel lists.
         var output = texcoords[0] ??= new();
-        output.EnsureCapacity(end);
-        colorData.EnsureCapacity(end);
-        Vector3 min = vertices[0], max = min;
+        int colorStart = colorData.Count, uvStart = output.Count;
+        colorData.EnsureCapacity(checked(colorStart + count));
+        output.EnsureCapacity(checked(uvStart + count));
+        CollectionsMarshal.SetCount(colorData, colorStart + count);
+        CollectionsMarshal.SetCount(output, uvStart + count);
+        var targetColors = CollectionsMarshal.AsSpan(colorData).Slice(colorStart);
+        var targetUV = CollectionsMarshal.AsSpan(output).Slice(uvStart);
+        var sourceColors = CollectionsMarshal.AsSpan(colors);
+        var sourceUV = CollectionsMarshal.AsSpan(uv);
+        var sourcePositions = CollectionsMarshal.AsSpan(vertices);
+        Vector3 min = sourcePositions[0], max = min;
         for (int i = 0; i < count; i++)
         {
-            colorData.Add(colors[i]);
-            output.Add(new(uv[i].x, uv[i].y));
-            min = Vector3.Min(min, vertices[i]);
-            max = Vector3.Max(max, vertices[i]);
+            targetColors[i] = sourceColors[i];
+            targetUV[i] = new(sourceUV[i].x, sourceUV[i].y);
+            min = Vector3.Min(min, sourcePositions[i]);
+            max = Vector3.Max(max, sourcePositions[i]);
         }
         AppendRangeIndices(submesh, indices, offset);
         ExtendRangeBounds(submesh, offset, emptyRange, min, max);
@@ -200,19 +208,25 @@ public sealed partial class Mesh
 
     private static void ValidateParticleIndices(ReadOnlySpan<int> indices, int count)
     {
+        if (!IndicesInRange(indices, count)) throw new ArgumentOutOfRangeException(nameof(indices));
+    }
+
+    private static bool IndicesInRange(ReadOnlySpan<int> indices, int count)
+    {
         if (Simd.IsHardwareAccelerated && indices.Length >= System.Numerics.Vector<int>.Count)
         {
             var limit = new System.Numerics.Vector<uint>((uint)count);
             var vectors = MemoryMarshal.Cast<int, System.Numerics.Vector<uint>>(indices);
             foreach (var vector in vectors)
-                if (Simd.GreaterThanOrEqualAny(vector, limit)) throw new ArgumentOutOfRangeException(nameof(indices));
+                if (Simd.GreaterThanOrEqualAny(vector, limit)) return false;
             indices = indices.Slice(vectors.Length * System.Numerics.Vector<uint>.Count);
         }
         foreach (int index in indices)
-            if ((uint)index >= count) throw new ArgumentOutOfRangeException(nameof(indices));
+            if ((uint)index >= count) return false;
+        return true;
     }
 
-    private static void RebaseParticleIndices(ReadOnlySpan<int> source, Span<int> target, int offset)
+    internal static void RebaseParticleIndices(ReadOnlySpan<int> source, Span<int> target, int offset)
     {
         if (offset == 0)
         {

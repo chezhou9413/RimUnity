@@ -22,7 +22,7 @@ internal sealed class ParticleTerrainHeightfield
     {
         data.Validate(); this.data = data;
         foreach (float height in data.heights)
-            if (!float.IsFinite(height) || height < 0 || height > 1) throw new InvalidOperationException("TerrainData 高度必须位于零到一之间。");
+            if (!float.IsFinite(height) || height < 0 || height > 1) throw new InvalidOperationException("TerrainData 高度值必须位于 0 到 1 之间。");
         Build(0, 0, data.holesResolution, data.holesResolution);
     }
 

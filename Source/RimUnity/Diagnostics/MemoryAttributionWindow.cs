@@ -24,7 +24,7 @@ internal sealed class MemoryAttributionWindow : Window
         Refresh();
     }
 
-    [DebugAction("RimUnity", "显存归责（全量分配）", allowedGameStates = (AllowedGameStates)0)]
+    [DebugAction("RimUnity", "显存归属（全量分配）", allowedGameStates = (AllowedGameStates)0)]
     private static void Open()
     {
         if (Prefs.DevMode && !Find.WindowStack.IsOpen<MemoryAttributionWindow>())
@@ -45,7 +45,7 @@ internal sealed class MemoryAttributionWindow : Window
             summary = "全量分配 " + MemoryAttribution.Size(next.Total) + " · " + next.Rows.Length.ToString("N0") + " 项\n"
                 + "设备本地 " + MemoryAttribution.Size(device) + " / 系统内存 " + MemoryAttribution.Size(host)
                 + " / 位置未知 " + MemoryAttribution.Size(unknown) + "\n"
-                + "路径证据已归属 " + MemoryAttribution.Size(sourced) + " / 共享及未归属 " + MemoryAttribution.Size(next.Total - sourced);
+                + "已按路径归属 " + MemoryAttribution.Size(sourced) + " / 共享及未归属 " + MemoryAttribution.Size(next.Total - sourced);
             heapText = string.Join("\n", next.Heaps.Select(h => "堆 " + h.Index + "（" + h.Flags + "） 驱动使用 / 预算："
                 + MemoryAttribution.Size((long)h.Usage) + " / " + MemoryAttribution.Size((long)h.Budget)
                 + "；VMA 分配 / 预留：" + MemoryAttribution.Size((long)h.Allocated) + " / " + MemoryAttribution.Size((long)h.Reserved)));
@@ -72,7 +72,7 @@ internal sealed class MemoryAttributionWindow : Window
         {
             Text.Font = GameFont.Small; Text.Anchor = UnityEngine.TextAnchor.UpperLeft; Text.WordWrap = true;
             float line = Text.LineHeight, button = UnityEngine.Mathf.Max(32, line + 10), y = 0;
-            Widgets.Label(new UnityEngine.Rect(0, y, rect.width - 44, line + 8), "RimUnity · 显存归责 / 资源来源");
+            Widgets.Label(new UnityEngine.Rect(0, y, rect.width - 44, line + 8), "RimUnity · 显存归属 / 资源来源");
             y += line + 14;
             if (Widgets.ButtonText(new UnityEngine.Rect(0, y, 110, button), "刷新快照")) Refresh();
             if (Widgets.ButtonText(new UnityEngine.Rect(120, y, 140, button), "复制全量 JSON")) Copy();
@@ -90,7 +90,7 @@ internal sealed class MemoryAttributionWindow : Window
                 float height = Text.CalcHeight(heapText, rect.width);
                 Widgets.Label(new UnityEngine.Rect(0, y, rect.width, height), heapText); y += height + 6;
             }
-            const string caveat = "按实际来源与唯一分配句柄记账；不是卸载该模组后的节省量。设备本地分配不等于驱动当前物理驻留。共享资源不硬分摊；位置未知不算作显存。";
+            const string caveat = "按资源来源与唯一分配句柄统计，不代表卸载对应模组后可释放的内存。设备本地分配不等于当前物理驻留，共享资源与未知位置均不强行分摊。";
             float noteHeight = Text.CalcHeight(caveat, rect.width);
             Widgets.Label(new UnityEngine.Rect(0, y, rect.width, noteHeight), caveat); y += noteHeight + 8;
             float left = UnityEngine.Mathf.Min(360, rect.width * .35f), right = left + 14;
@@ -103,7 +103,7 @@ internal sealed class MemoryAttributionWindow : Window
             var body = new UnityEngine.Rect(0, y, rect.width, UnityEngine.Mathf.Max(1, rect.height - y - footerHeight - 8));
             DrawOwners(new UnityEngine.Rect(0, body.y, left, body.height), line);
             DrawResources(new UnityEngine.Rect(right, body.y, rect.width - right, body.height), line);
-            Widgets.Label(new UnityEngine.Rect(0, rect.height - footerHeight, rect.width, footerHeight), "资源明细 " + visible.Length.ToString("N0") + " 项 · 悬停查看来源证据、位置和完整路径");
+            Widgets.Label(new UnityEngine.Rect(0, rect.height - footerHeight, rect.width, footerHeight), "资源明细 " + visible.Length.ToString("N0") + " 项 · 悬停查看归属依据、位置和完整路径");
         }
         finally { Text.Font = font; Text.Anchor = anchor; Text.WordWrap = wrap; UnityEngine.GUI.color = color; }
     }

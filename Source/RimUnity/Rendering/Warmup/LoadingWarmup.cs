@@ -27,7 +27,7 @@ internal static class LoadingWarmup
     {
         if (feature != null || app.Headless) return;
         try { feature = new LoadingWarmupFeature(app); app.FrameRenderer.AddFeature(feature); }
-        catch (Exception error) { feature = null; Log.Error("[RimUnity] 管线预热入口不可用，保留按需创建：\n" + error); }
+        catch (Exception error) { feature = null; Log.Error("[RimUnity] 管线预热不可用，将回退为按需创建：\n" + error); }
     }
 
     //主菜单出现前完成资源清单中的着色器编译。
@@ -76,7 +76,7 @@ internal static class LoadingWarmup
         }
         //宿主工作线程只编译冻结的着色器快照，全部结束后才返回。
         if (plan.Count != 0) Waylith.Rendering.ShaderPrewarmer.Warm(plan);
-        Log.Message($"[RimUnity] 主菜单前 Shader 预编译完成：{catalogs.Count} 个资源清单，{shaders.Count} 个程序，{failures} 个资源加载失败，{watch.Elapsed.TotalMilliseconds:0} ms。宿主缓存继续有效。");
+        Log.Message($"[RimUnity] 启动 Shader 预编译完成：共 {catalogs.Count} 个清单、{shaders.Count} 个着色器，失败 {failures} 项，耗时 {watch.Elapsed.TotalMilliseconds:0} ms。");
     }
 
     //按原生着色器身份去重。
@@ -127,9 +127,9 @@ internal static class LoadingWarmup
             {
                 try
                 {
-                    if (request.Error != null) Log.Error("[RimUnity] 地图管线预热失败，保留按需创建：\n" + request.Error);
-                    else if (request.Cancelled) Log.Warning("[RimUnity] 地图管线预热未完成（窗口长时间未提交足够的渲染帧），保留按需创建。");
-                    else Log.Message($"[RimUnity] 首次进图前管线预热完成：{owner.CompletedCount} 个请求，{watch.Elapsed.TotalMilliseconds:0} ms。");
+                    if (request.Error != null) Log.Error("[RimUnity] 地图管线预热失败，将回退为按需创建：\n" + request.Error);
+                    else if (request.Cancelled) Log.Warning("[RimUnity] 地图管线预热超时未完成，将回退为按需创建。");
+                    else Log.Message($"[RimUnity] 进图前管线预热完成：{owner.CompletedCount} 项，耗时 {watch.Elapsed.TotalMilliseconds:0} ms。");
                 }
                 finally { owner.Release(request); request.Dispose(); }
             });

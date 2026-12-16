@@ -182,7 +182,7 @@ public sealed partial class ParticleSystem
             return DivideScale(Quaternion.Inverse(transform.rotation) * world, EventScale);
         return SimulationTransform != null ? SimulationTransform.InverseTransformVector(world) : world;
     }
-    private float PhysicsRadius(Particle p, float scale) => .5f * Mathf.Max(0, scale)
+    private float PhysicsRadius(in Particle p, float scale) => .5f * Mathf.Max(0, scale)
         * ParticlePhysicsShape.Max(ParticlePhysicsShape.Abs(Vector3.Scale(SizeAt(p), ParticleScale(p))));
 
     //同一帧每个碰撞对象只发送一次消息，完整逐次接触记录由 GetCollisionEvents 读取。

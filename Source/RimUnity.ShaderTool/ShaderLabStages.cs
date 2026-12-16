@@ -21,7 +21,7 @@ internal static class ShaderLabStages
         if (originalFragmentBlock != null && originalVertexBlock == null) vertex = Insert(vertex, originalFragmentBlock.Value);
         if (manifest.uiMasks) fragment = UiMaskAdapter.Apply(fragment, vertex);
         if (Regex.IsMatch(vertex + fragment, @"uniform\s+sampler2D\s+_CameraDepthTexture\b"))
-            throw new NotSupportedException("此变体实际采样相机深度，Waylith 深度纹理绑定尚未接通；不会导出成白色默认纹理。");
+            throw new NotSupportedException("该 Shader 变体采样了相机深度纹理，当前暂不支持深度纹理绑定。");
         if (!Regex.IsMatch(vertex, @"\bgl_Position(?:\.[xyzw]+)?\s*=")) throw new InvalidDataException("顶点程序没有写出 SV_POSITION。");
         if (manifest.profile == "world") (vertex, fragment) = FragmentMatrices.Adapt(vertex, fragment);
         Match vertexBlock = Block(vertex), fragmentBlock = Block(fragment);

@@ -9,7 +9,7 @@ public sealed partial class ParticleSystem
     public RotationBySpeedModule rotationBySpeed = new();
 
     //低于和高于范围的速度分别使用曲线两端。
-    private float SpeedPhase(Particle p, Vector2 range) => Mathf.InverseLerp(range.x, range.y, WorldVector(p.velocity + p.moduleVelocity, p.eventSpace).magnitude);
+    private float SpeedPhase(in Particle p, Vector2 range) => Mathf.InverseLerp(range.x, range.y, WorldVector(p.velocity + p.moduleVelocity, p.eventSpace).magnitude);
 
     //颜色由粒子实际速度决定，保持同一粒子的随机插值因子。
     public sealed class ColorBySpeedModule

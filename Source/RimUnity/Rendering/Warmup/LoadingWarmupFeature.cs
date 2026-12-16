@@ -84,7 +84,7 @@ internal sealed partial class LoadingWarmupFeature : IRenderFeature
                 var state = request.Binding.PipelineState;
                 var pipeline = Cache(request.Renderer).GetOrCreatePipeline(in frameLayout, in globalLayout, request.Binding, request.Layout,
                     MeshTopology.Triangles, in state, request.Pass, request.Samples, 1, HdrDrawFrame.MapPass, "RimUnity.Warmup");
-                if (pipeline.IsNull()) throw new InvalidOperationException("管线被宿主拒绝。");
+                if (pipeline.IsNull()) throw new InvalidOperationException("渲染管线创建失败（引擎返回空句柄）。");
                 Interlocked.Increment(ref completedCount);
             }
             catch (Exception error)

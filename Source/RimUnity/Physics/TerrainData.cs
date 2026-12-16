@@ -37,7 +37,7 @@ public sealed class TerrainData
     {
         ArgumentNullException.ThrowIfNull(values); Validate();
         int width = values.GetLength(1), height = values.GetLength(0); CheckRegion(xBase, yBase, width, height, heightmapResolution);
-        foreach (float value in values) if (!float.IsFinite(value) || value < 0 || value > 1) throw new ArgumentException("高度值必须位于零到一之间。", nameof(values));
+        foreach (float value in values) if (!float.IsFinite(value) || value < 0 || value > 1) throw new ArgumentException("高度值必须位于 0 到 1 之间。", nameof(values));
         for (int z = 0; z < height; z++) for (int x = 0; x < width; x++) heights[(yBase + z) * heightmapResolution + xBase + x] = values[z, x];
         revision++;
     }

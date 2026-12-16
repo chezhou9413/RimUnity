@@ -21,7 +21,7 @@ public sealed partial class ParticleSystem
     private readonly Dictionary<ulong, ParentMotion> subParentMotions = new();
 
     //瞬时 Burst 立即触发，后续连续发射与延迟 Burst 留在所属父系统推进。
-    private void StartSubEmission(Particle parent, SubEmitter item, float offset)
+    private void StartSubEmission(in Particle parent, SubEmitter item, float offset)
     {
         ParticleSystem child = item.system;
         if (child == null) throw new InvalidOperationException("子发射器引用为空。");
@@ -36,7 +36,7 @@ public sealed partial class ParticleSystem
     }
 
     //记录本小步真实的父粒子轨迹，死亡后也能在正确的最后位置完成发射。
-    private void CaptureParentMotion(Particle particle, Vector3 from, float aliveTime)
+    private void CaptureParentMotion(in Particle particle, Vector3 from, float aliveTime)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var particleDetailScope = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.SubMotion);

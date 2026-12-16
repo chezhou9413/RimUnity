@@ -70,8 +70,8 @@ internal static class BloomHooks
     {
         interfaceCompatible = false;
         lastPipelineError = exception.GetType().Name + ": " + exception.Message;
-        Log.ErrorOnce("[RimUnity] 当前游戏引擎与 RimUnity 的渲染接口不匹配，场景后处理已禁用。"
-            + "请更新游戏到包含当前渲染接口的版本，或更新 RimUnity。异常：" + lastPipelineError, 0x52455652);
+        Log.ErrorOnce("[RimUnity] 当前游戏版本与 RimUnity 的渲染接口不匹配，场景后处理已禁用。"
+            + "请更新游戏或 RimUnity 到匹配版本。异常：" + lastPipelineError, 0x52455652);
     }
 
     private static void IsolateComposite(CompositePass composite, Exception exception)
@@ -79,7 +79,7 @@ internal static class BloomHooks
         lastPipelineError = exception.GetType().Name + ": " + exception.Message;
         try { FailedComposites.Add(composite, new FailedComposite()); }
         catch (ArgumentException) { }
-        Log.ErrorOnce("[RimUnity] Bloom 后处理实例构造失败，已隔离该实例；渲染目标重建后会重试。异常："
+        Log.ErrorOnce("[RimUnity] Bloom 后处理初始化失败，已暂时停用，将在渲染目标重建后重试。异常："
             + lastPipelineError, 0x424C4F4D);
     }
 
@@ -117,8 +117,8 @@ internal static class BloomHooks
     {
         if (miss == null || miss == lastHandshakeMiss) return;
         lastHandshakeMiss = miss;
-        Log.WarningOnce("[RimUnity] Bloom 地图/后处理帧交接失败：" + miss
-            + "。本帧沿用宿主合成。", 0x48414E44);
+        Log.WarningOnce("[RimUnity] Bloom 帧数据交接失败（" + miss
+            + "），本帧回退为默认场景合成。", 0x48414E44);
     }
 
     //在宿主捕获完成后读取同一阶段的载荷，保留原有接口调用和逐阶段计时。

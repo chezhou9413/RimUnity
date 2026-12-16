@@ -10,7 +10,17 @@ using Waylith.Rendering;
 internal static class Program
 {
     [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern bool SetDllDirectory(string path);
-    private delegate bool Resolve(Mesh mesh, int submesh, out MeshDrawGeometry geometry, out string failure);
+    internal delegate bool Resolve(Mesh mesh, int submesh, out MeshDrawGeometry geometry, out string failure);
+    private delegate bool ResolveWithDiagnostics(Mesh mesh, int submesh, bool describeFailure, out MeshDrawGeometry geometry, out string failure);
+
+    internal static Resolve BindResolve(DrawItemFactory factory)
+    {
+        var method = typeof(DrawItemFactory).GetMethod("TryResolveMesh", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (method.GetParameters().Length == 4) return method.CreateDelegate<Resolve>(factory);
+        var resolve = method.CreateDelegate<ResolveWithDiagnostics>(factory);
+        return (Mesh mesh, int submesh, out MeshDrawGeometry geometry, out string failure) =>
+            resolve(mesh, submesh, true, out geometry, out failure);
+    }
     private static string root;
     private static int Main(string[] args)
     {
@@ -22,28 +32,50 @@ internal static class Program
             return File.Exists(file) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(file) : null;
         };
         SetDllDirectory(root);
-        try { if (args.Length > 2 && args[1] == "--packed-snapshot") PackedParticleChecks.Snapshot(Path.GetFullPath(args[2])); else if (args.Length > 1 && args[1] == "--packed-batch-bench") PackedParticleChecks.Benchmark(); else if (args.Length > 1 && args[1] == "--packed-host") RunPackedHost(); else if (args.Length > 1 && args[1] == "--packed-only") PackedParticleChecks.Run(); else if (args.Length > 1 && args[1] == "--append-only") AppendOnlyChecks.Run(); else Run(); return 0; } catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        try
+        {
+            switch (args.ElementAtOrDefault(1))
+            {
+                case "--channel-upload": ChannelUploadChecks.Run(); break;
+                case "--packed-snapshot": PackedParticleChecks.Snapshot(Path.GetFullPath(args[2])); break;
+                case "--packed-batch-bench": PackedParticleChecks.Benchmark(); break;
+                case "--packed-host": RunPackedHost(); break;
+                case "--packed-only": PackedParticleChecks.Run(); break;
+                case "--append-only": AppendOnlyChecks.Run(); break;
+                default: Run(); break;
+            }
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         finally { SetDllDirectory(null); }
+    }
+    private static void RunHost(string title, Action<EngineApplication> test)
+    {
+        var options = new EngineApplicationOptions {
+            Title = title, HideWindow = true, ShowCrashDialog = false,
+            InitialWindowSize = new Brutal.Numerics.int2(64, 64), EnableVideoDecode = false
+        };
+        // Newer hosts defer surface/device creation until platform startup.
+        bool completed = false;
+        int exitCode = EngineApplication.Run(options, app =>
+        {
+            try { test(app); completed = true; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); }
+            finally { app.Quit(); }
+        });
+        if (!completed || exitCode != 0) throw new Exception($"Host test failed (exit {exitCode})");
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void RunPackedHost()
     {
-        using var app = new EngineApplication(new EngineApplicationOptions {
-            Title = "RimUnity packed particle regression", HideWindow = true, ShowCrashDialog = false,
-            InitialWindowSize = new Brutal.Numerics.int2(64, 64), EnableVideoDecode = false
-        });
-        PackedParticleChecks.RunHost(app);
+        RunHost("RimUnity packed particle regression", PackedParticleChecks.RunHost);
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Run()
+    private static void Run() => RunHost("RimUnity particle upload regression", CheckHost);
+    private static void CheckHost(EngineApplication app)
     {
-        using var app = new EngineApplication(new EngineApplicationOptions {
-            Title = "RimUnity particle upload regression", HideWindow = true, ShowCrashDialog = false,
-            InitialWindowSize = new Brutal.Numerics.int2(64, 64), EnableVideoDecode = false
-        });
         using var factory = new DrawItemFactory(app.GraphicsDevice);
-        var resolve = typeof(DrawItemFactory).GetMethod("TryResolveMesh", BindingFlags.Instance | BindingFlags.NonPublic)
-            .CreateDelegate<Resolve>(factory);
+        var resolve = BindResolve(factory);
         CheckProductionMesh();
         foreach (int pages in new[] { 60, 1, 60, 1, 60, 1 }) Measure(app, resolve, pages);
         foreach (int pages in new[] { 60, 1, 60, 1, 60, 1 }) MeasureProductionBuild(app, pages);

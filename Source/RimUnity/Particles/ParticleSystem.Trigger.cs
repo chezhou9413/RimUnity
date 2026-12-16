@@ -11,7 +11,9 @@ public enum ParticleSystemColliderQueryMode { Disabled, One, All }
 public sealed partial class ParticleSystem
 {
     public TriggerModule trigger = new();
-    private readonly Dictionary<ulong, List<Collider>> triggerStates = new();
+    // Immutable ordered contacts can also back outstanding ColliderData snapshots.
+    private readonly Dictionary<ulong, Collider[]> triggerStates = new();
+    private List<Collider> spareContacts;
     private bool hasTriggerEvents;
     private readonly List<TriggerRecord>[] triggerEvents = { new(), new(), new(), new() };
     private readonly Dictionary<ulong, int>[] triggerIndices = { new(), new(), new(), new() };
@@ -28,7 +30,7 @@ public sealed partial class ParticleSystem
         public void SetCollider(int index, Component component)
         {
             if (index < 0) throw new ArgumentOutOfRangeException(nameof(index));
-            if (component != null && component is not Collider) throw new NotSupportedException("Trigger 只接受已导入的桥接碰撞器。");
+            if (component != null && component is not Collider) throw new NotSupportedException("Trigger 仅支持 RimUnity 碰撞器（Collider）。");
             if (component is TerrainCollider) throw new NotSupportedException("TerrainCollider 是高度表面，不能作为粒子 Trigger 体积。");
             if (index >= colliders.Length) Array.Resize(ref colliders, index + 1);
             colliders[index] = (Collider)component;
@@ -49,7 +51,7 @@ public sealed partial class ParticleSystem
         public int GetColliderCount(int particleIndex) => contacts[particleIndex].Length;
         public Component GetCollider(int particleIndex, int colliderIndex) => contacts[particleIndex][colliderIndex];
     }
-    private struct TriggerRecord { internal Particle particle; internal Component[] colliders; }
+    private struct TriggerRecord { internal Particle particle; internal Component[] colliders; internal int number; }
 
     //跨帧保留重叠状态，只清掉本批次事件。
     private void ClearTriggerEvents()
@@ -67,25 +69,57 @@ public sealed partial class ParticleSystem
     //进出按全部指定体积的并集判断，重叠区域内部换碰撞器不会重复触发 Enter。
     private void ProcessTriggers(ref Particle particle, float eventOffset)
     {
-        triggerStates.TryGetValue(particle.identity, out List<Collider> before);
-        var current = new List<Collider>();
-        float radius = PhysicsRadius(particle, trigger.radiusScale);
-        Vector3 point = WorldPosition(particle);
-        foreach (Collider collider in trigger.colliders)
-            if (ParticlePhysicsWorld.Queryable(collider) && collider.Shape.Distance(point, out _) <= radius && !current.Contains(collider)) current.Add(collider);
-        bool wasInside = before is { Count: > 0 }, isInside = current.Count > 0;
+        triggerStates.TryGetValue(particle.identity, out var before);
+        var current = TriggerContacts(particle, before);
+        bool wasInside = before != null, isInside = current.Length != 0;
         bool callback = false;
         if (isInside && !wasInside) callback |= TriggerAction(ref particle, ParticleSystemTriggerEventType.Enter, trigger.enter, current);
         if (!isInside && wasInside) callback |= TriggerAction(ref particle, ParticleSystemTriggerEventType.Exit, trigger.exit, before);
         callback |= TriggerAction(ref particle, isInside ? ParticleSystemTriggerEventType.Inside : ParticleSystemTriggerEventType.Outside,
             isInside ? trigger.inside : trigger.outside, current);
-        if (isInside) triggerStates[particle.identity] = current;
-        else triggerStates.Remove(particle.identity);
+        if (isInside)
+        {
+            if (!ReferenceEquals(current, before)) triggerStates[particle.identity] = current;
+        }
+        else if (wasInside) triggerStates.Remove(particle.identity);
         if (callback) SubEmit(particle, 3, eventOffset);
     }
 
+    private Collider[] TriggerContacts(in Particle particle, Collider[] before)
+    {
+        float radius = PhysicsRadius(particle, trigger.radiusScale);
+        Vector3 point = WorldPosition(particle);
+        List<Collider> hits = null;
+        try
+        {
+            foreach (Collider collider in trigger.colliders)
+            {
+                if (!ParticlePhysicsWorld.Queryable(collider) || !(collider.Shape.Distance(point, out _) <= radius)) continue;
+                if (hits == null)
+                {
+                    hits = spareContacts ?? new List<Collider>();
+                    spareContacts = null;
+                }
+                if (!hits.Contains(collider)) hits.Add(collider);
+            }
+            if (hits == null) return Array.Empty<Collider>();
+            if (before == null || before.Length != hits.Count) return hits.ToArray();
+            for (int i = 0; i < hits.Count; i++)
+                if (!ReferenceEquals(before[i], hits[i])) return hits.ToArray();
+            return before;
+        }
+        finally
+        {
+            if (hits != null)
+            {
+                hits.Clear();
+                spareContacts = hits;
+            }
+        }
+    }
+
     //Callback 保存可回写的粒子快照；同一帧多个小步只保留该事件类型的最新快照。
-    private bool TriggerAction(ref Particle particle, ParticleSystemTriggerEventType type, ParticleSystemOverlapAction action, List<Collider> colliders)
+    private bool TriggerAction(ref Particle particle, ParticleSystemTriggerEventType type, ParticleSystemOverlapAction action, Collider[] colliders)
     {
         switch (action)
         {
@@ -97,14 +131,13 @@ public sealed partial class ParticleSystem
         int number = trigger.colliderQueryMode switch
         {
             ParticleSystemColliderQueryMode.Disabled => 0,
-            ParticleSystemColliderQueryMode.One => Math.Min(1, colliders.Count),
-            ParticleSystemColliderQueryMode.All => colliders.Count,
+            ParticleSystemColliderQueryMode.One => Math.Min(1, colliders.Length),
+            ParticleSystemColliderQueryMode.All => colliders.Length,
             _ => throw new NotSupportedException("不支持的 Trigger 查询模式：" + trigger.colliderQueryMode)
         };
-        var contacts = new Component[number];
-        for (int i = 0; i < number; i++) contacts[i] = colliders[i];
+        Component[] contacts = number == 0 ? Array.Empty<Component>() : colliders;
         int kind = (int)type;
-        var record = new TriggerRecord { particle = particle, colliders = contacts };
+        var record = new TriggerRecord { particle = particle, colliders = contacts, number = number };
         hasTriggerEvents = true;
         if (triggerIndices[kind].TryGetValue(particle.identity, out int index)) triggerEvents[kind][index] = record;
         else { triggerIndices[kind].Add(particle.identity, triggerEvents[kind].Count); triggerEvents[kind].Add(record); }
@@ -130,7 +163,7 @@ public sealed partial class ParticleSystem
         {
             TriggerRecord record = records[i];
             results.Add(current.TryGetValue(record.particle.identity, out Particle value) ? value : record.particle);
-            contacts[i] = record.colliders;
+            contacts[i] = record.number == record.colliders.Length ? record.colliders : new[] { record.colliders[0] };
         }
         colliderData = new ColliderData(contacts);
         return results.Count;

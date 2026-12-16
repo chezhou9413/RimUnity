@@ -13,7 +13,6 @@ internal static class PackedParticleChecks
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly Type Vertex = typeof(Mesh).Assembly.GetType("RimUnity.ParticleVertex", true);
     private static int checks;
-    private delegate bool Resolve(Waylith.Graphics.Meshes.Mesh mesh, int submesh, out Waylith.Rendering.MeshDrawGeometry geometry, out string failure);
     private sealed class Data
     {
         internal readonly List<Vector3> P = new(), N = new();
@@ -142,7 +141,7 @@ internal static class PackedParticleChecks
     {
         RimUnity.Runtime.NativeRuntime.InitializeOnCurrentThread();
         using var factory = new Waylith.Rendering.DrawItemFactory(app.GraphicsDevice);
-        var resolve = typeof(Waylith.Rendering.DrawItemFactory).GetMethod("TryResolveMesh", Flags).CreateDelegate<Resolve>(factory);
+        var resolve = Program.BindResolve(factory);
         var data = Enumerable.Range(0, 56).Select(i => new Data(800 / 56 + (i < 800 % 56 ? 1 : 0))).ToArray();
         var page = new Mesh { indexFormat = IndexFormat.UInt32 };
         try

@@ -35,7 +35,7 @@ internal static class CatalogLoadPolicy
     internal static string RequireRoot(ModContentPack mod)
     {
         if (!HasLoadFolders(mod))
-            throw new InvalidOperationException($"RimUnity 模组 {mod.PackageIdPlayerFacing} 的加载目录未启用，不能加载资源清单。");
+            throw new InvalidOperationException($"模组 {mod.PackageIdPlayerFacing} 的 RimUnity 加载目录未启用，无法加载资源清单。");
         return Path.Combine(mod.RootDir, "1.7", "Data", "RimUnity");
     }
 }

@@ -164,7 +164,7 @@ public sealed class Material : Object
         {
             UpdateTextureTransform(name);
             //宿主将像素尺寸作为普通向量读取，随纹理绑定同步写入。
-            engineMaterial.SetVector(Shader.PropertyToID(name + "_TexelSize"), value == null ? System.Numerics.Vector4.Zero
+            engineMaterial.SetVector(Shader.PropertyToID(name == "_MainTex" ? "_MainTex_TexelSize" : name + "_TexelSize"), value == null ? System.Numerics.Vector4.Zero
                 : new System.Numerics.Vector4(1f / value.width, 1f / value.height, value.width, value.height));
         }
         TextureChanged?.Invoke(this, id, value);
@@ -185,7 +185,7 @@ public sealed class Material : Object
     private void UpdateTextureTransform(string name)
     {
         Vector2 offset = GetTextureOffset(name), scale = GetTextureScale(name);
-        engineMaterial.SetVector(Shader.PropertyToID(name + "_ST"), new(offset.x, offset.y, scale.x, scale.y));
+        engineMaterial.SetVector(Shader.PropertyToID(name == "_MainTex" ? "_MainTex_ST" : name + "_ST"), new(offset.x, offset.y, scale.x, scale.y));
     }
     public void EnableKeyword(string keyword) => engineMaterial.EnableKeyword(keyword);
     public void DisableKeyword(string keyword) => engineMaterial.DisableKeyword(keyword);

@@ -12,7 +12,7 @@ public sealed partial class ParticleSystem
     }
 
     //世界和 Custom 模式仍沿用显式配置，只有 Local 事件使用独立跟随框架。
-    internal Vector3 WorldPosition(Particle particle) => WorldPosition(particle.position, particle.eventSpace);
+    internal Vector3 WorldPosition(in Particle particle) => WorldPosition(particle.position, particle.eventSpace);
     internal Vector3 WorldPosition(Vector3 position, EventSpace space)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
@@ -29,7 +29,7 @@ public sealed partial class ParticleSystem
     }
     private Vector3 FromWorldVector(Vector3 vector, EventSpace space) => space is { local: true } ? Quaternion.Inverse(space.rotation) * vector
         : SimulationTransform != null ? SimulationTransform.InverseTransformDirection(vector) : vector;
-    internal Quaternion ParticleRotation(Particle particle) => particle.eventSpace is { local: true } space ? space.rotation
+    internal Quaternion ParticleRotation(in Particle particle) => particle.eventSpace is { local: true } space ? space.rotation
         : SimulationTransform != null ? SimulationTransform.rotation : Quaternion.identity;
 
     //Shape 缩放不放大粒子的移动与大小，Local 缩放忽略层级上的额外倍率。

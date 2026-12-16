@@ -185,7 +185,7 @@ namespace RimUnity.Editor
                 {
                     data.type = "RenderTexture";
                     if (renderTexture.dimension != UnityEngine.Rendering.TextureDimension.Tex2D || (renderTexture.antiAliasing != 1 && renderTexture.antiAliasing != 4) || renderTexture.useMipMap || renderTexture.enableRandomWrite)
-                        throw new NotSupportedException(path + "：RenderTexture 支持一或四采样二维颜色附件，无 Mip 或随机写入。");
+                        throw new NotSupportedException(path + "：RenderTexture 当前仅支持 1x 或 4x 采样的二维颜色附件（不支持 Mip 或随机写入）。");
                     if (renderTexture.antiAliasing == 4) Debug.LogWarning("[RimUnity] " + path + "：宿主离屏通道使用 2×2 超采样和线性降采样实现四采样抗锯齿，不使用硬件 MSAA。");
                     Put("width", renderTexture.width); Put("height", renderTexture.height); Put("depth", renderTexture.depth);
                     Put("antiAliasing", renderTexture.antiAliasing);
@@ -234,7 +234,7 @@ namespace RimUnity.Editor
                 }
                 else if (asset is Mesh mesh)
                 {
-                    if (mesh.blendShapeCount > 0) throw new NotSupportedException(path + "：BlendShape 不在首阶段范围内。");
+                    if (mesh.blendShapeCount > 0) throw new NotSupportedException(path + "：暂不支持 BlendShape。");
                     data.type = "Mesh";
                     Put("vertices", mesh.vertices); Put("normals", mesh.normals); Put("tangents", mesh.tangents);
                     var uvChannels = new Vector4[8][];
@@ -247,7 +247,7 @@ namespace RimUnity.Editor
                     var submeshes = new int[mesh.subMeshCount][];
                     for (int i = 0; i < submeshes.Length; i++)
                     {
-                        if (mesh.GetTopology(i) != MeshTopology.Triangles) throw new NotSupportedException(path + "：当前仅接通三角网格。");
+                        if (mesh.GetTopology(i) != MeshTopology.Triangles) throw new NotSupportedException(path + "：当前仅支持三角网格（Triangles）。");
                         submeshes[i] = mesh.GetTriangles(i);
                     }
                     Put("bindposes", mesh.bindposes); Put("boneWeights", mesh.boneWeights);

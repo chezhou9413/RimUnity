@@ -70,7 +70,7 @@ public sealed partial class ParticleSystemRenderer
         meshWeightings = new float[size]; Array.Copy(values, meshWeightings, size);
     }
     //显式粒子覆盖优先于系统随机分布，非法索引不会静默选择其他网格。
-    internal int MeshIndex(ParticleSystem.Particle particle)
+    internal int MeshIndex(in ParticleSystem.Particle particle)
     {
         int n = meshCount;
         if (n == 0) return 0;
@@ -91,7 +91,7 @@ public sealed partial class ParticleSystemRenderer
         for (int i = 0; i < n; i++) { cursor -= meshWeightings[i]; if (cursor < 0) return i; }
         return n - 1;
     }
-    private void SelectMesh(ParticleSystem.Particle particle)
+    private void SelectMesh(in ParticleSystem.Particle particle)
     {
 #if RIMUNITY_PARTICLE_ANALYSIS
         using var detailSelection = Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.MeshSelect);
@@ -100,6 +100,9 @@ public sealed partial class ParticleSystemRenderer
         int index = MeshIndex(particle);
         Mesh selected = meshes.Length > 0 ? meshes[index] : mesh;
         if (selected == null) throw new InvalidOperationException("Mesh 粒子没有设置网格：" + index);
+        // All invalidation sites clear the dictionary. Its next miss always
+        // replaces the current source channels, even for the same Mesh instance.
+        if (ReferenceEquals(selected, sourceMesh) && meshGeometry.Count != 0) return;
         if (!meshGeometry.TryGetValue(selected, out MeshGeometry geometry)) meshGeometry.Add(selected, geometry = new MeshGeometry(selected));
         sourceMesh = selected; sourcePositions = geometry.positions; sourceNormals = geometry.normals; sourceUV = geometry.uv;
         sourceTangents = geometry.tangents; sourceTriangles = geometry.triangles;
@@ -115,7 +118,7 @@ public sealed partial class ParticleSystemRenderer
 #endif
 
         SelectMesh(p);
-        int offset = vertices.Count;
+        int offset = GeometryVertexCount;
         // Shape-aligned particles already carry their emission orientation; other meshes obey Renderer alignment.
         Quaternion orientation;
         Matrix4x4 matrix, normalMatrix;
@@ -161,7 +164,7 @@ public sealed partial class ParticleSystemRenderer
 #if RIMUNITY_PARTICLE_ANALYSIS
         using (Diagnostics.LabParticleDetail.Measure(Diagnostics.ParticleDetailStage.IndexWrite))
 #endif
-        foreach (int index in sourceTriangles) indices.Add(offset + index);
+        Mesh.RebaseParticleIndices(sourceTriangles, AppendSlots(indices, sourceTriangles.Length), offset);
     }
 
     // Simple layouts have no vertex-dependent numeric stream plan. Reserve the
@@ -174,28 +177,52 @@ public sealed partial class ParticleSystemRenderer
 #endif
 
         int count = sourcePositions.Length;
-        var positionOutput = AppendSlots(vertices, count);
-        var uvOutput = AppendSlots(uv, count);
-        var packedOutput = AppendSlots(packedUV, count);
-        var normalOutput = AppendSlots(normals, count);
-        var tangentOutput = AppendSlots(tangents, count);
-        AppendSlots(colors, count).Fill(color);
-        AppendSlots(custom1, count).Fill(streamPacking == StreamPacking.Default ? c1 : default);
-        AppendSlots(custom2, count).Fill(streamPacking == StreamPacking.Default ? c2 : default);
-        if (streamPacking == StreamPacking.Zero) packedOutput.Clear();
+        Span<ParticleVertex> interleaved = default;
+        Span<Vector3> positionOutput = default, normalOutput = default;
+        Span<Vector4> packedOutput = default, tangentOutput = default;
+        Span<Vector2> uvOutput = default;
+        if (streamPacking != StreamPacking.Default) c1 = c2 = default;
+        if (packedBillboards) interleaved = AppendSlots(billboardVertices, count);
+        else
+        {
+            positionOutput = AppendSlots(vertices, count);
+            uvOutput = AppendSlots(uv, count);
+            packedOutput = AppendSlots(packedUV, count);
+            normalOutput = AppendSlots(normals, count);
+            tangentOutput = AppendSlots(tangents, count);
+            AppendSlots(colors, count).Fill(color);
+            AppendSlots(custom1, count).Fill(c1);
+            AppendSlots(custom2, count).Fill(c2);
+            if (streamPacking == StreamPacking.Zero) packedOutput.Clear();
+        }
+        bool zeroUV = streamPacking == StreamPacking.Zero;
+        bool uniformNormals = sourceUniformNormals, uniformTangents = sourceUniformTangents;
+        Vector3 offset = pivot;
         for (int i = 0; i < count; i++)
         {
-            streamNormal = i < sourceNormals.Length ? (sourceUniformNormals ? sharedNormal : normalMatrix.MultiplyVector(sourceNormals[i]).normalized) : Vector3.forward;
-            streamTangent = i < sourceTangents.Length ? (sourceUniformTangents ? sharedTangent : (Vector4)matrix.MultiplyVector((Vector3)sourceTangents[i]).normalized) : new Vector4(1, 0, 0, 1);
+            streamNormal = i < sourceNormals.Length ? (uniformNormals ? sharedNormal : normalMatrix.MultiplyVector(sourceNormals[i]).normalized) : Vector3.forward;
+            streamTangent = i < sourceTangents.Length ? (uniformTangents ? sharedTangent : (Vector4)matrix.MultiplyVector((Vector3)sourceTangents[i]).normalized) : new Vector4(1, 0, 0, 1);
             if (i < sourceTangents.Length) streamTangent.w = sourceTangents[i].w;
             Vector2 source = i < sourceUV.Length ? sourceUV[i] : Vector2.zero;
-            streamVertexId = i; streamUV3 = i < sourceUV3.Length ? sourceUV3[i] : Vector2.zero; streamUV4 = i < sourceUV4.Length ? sourceUV4[i] : Vector2.zero;
-            Vector3 local = sourcePositions[i] + pivot;
+            Vector3 local = sourcePositions[i] + offset;
             if (flipMesh) local.z = -local.z;
             Vector2 texcoord = new(rect.x + source.x * rect.width, rect.y + source.y * rect.height);
-            positionOutput[i] = matrix.MultiplyPoint3x4(local); uvOutput[i] = texcoord;
-            if (streamPacking != StreamPacking.Zero) packedOutput[i] = new Vector4(texcoord.x, texcoord.y, 0, 0);
+            Vector3 position = matrix.MultiplyPoint3x4(local);
+            if (!interleaved.IsEmpty)
+            {
+                WriteSimpleVertex(ref interleaved[i], position, texcoord, color, c1, c2, zeroUV);
+                continue;
+            }
+            positionOutput[i] = position; uvOutput[i] = texcoord;
+            if (!zeroUV) packedOutput[i] = new Vector4(texcoord.x, texcoord.y, 0, 0);
             normalOutput[i] = streamNormal; tangentOutput[i] = streamTangent;
+        }
+        // Simple layouts never read these stream inputs during the loop.
+        if (count != 0)
+        {
+            streamVertexId = count - 1;
+            streamUV3 = streamVertexId < sourceUV3.Length ? sourceUV3[streamVertexId] : Vector2.zero;
+            streamUV4 = streamVertexId < sourceUV4.Length ? sourceUV4[streamVertexId] : Vector2.zero;
         }
     }
 }

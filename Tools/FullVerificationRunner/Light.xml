@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ShaderDef ParentName="RimUnity_WorldParticleBase">
+    <defName>FullVerify_Light</defName>
+    <shaderProgram><vertexShaderFileName>FullVerify/Light.vert.glsl</vertexShaderFileName></shaderProgram>
+  </ShaderDef>
+</Defs>

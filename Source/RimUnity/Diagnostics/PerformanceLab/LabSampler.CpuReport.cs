@@ -7,17 +7,17 @@ namespace RimUnity.Diagnostics;
 
 internal sealed partial class LabSampler
 {
-    private const string CpuCaveats = "CPU 阶段只覆盖明确列出的 RimUnity 主线程入口，不包含完整宿主、渲染线程或 GPU。Inclusive 包含子阶段，Self 只扣除本采样器已覆盖的子阶段；不要相加 Inclusive。分位数是每帧阶段累计值，包含零调用帧；MaxCall 是单次调用。阶段分配来自当前主线程，不是进程分配。阶段可包含宿主 API 和脚本调用，不能据此将所有分配归因于框架自身。采样从中途启动时第一帧可能不完整。Observer 仅指帧事件的统计回调，不包含源代码探针开销；请用仅 Bridge 与分阶段模式对照判断探针影响；关闭模式不提供 Bridge 耗时。Accepted 为接纳的输入，不代表减少批次；MaterialChanged 等是连续批次结束原因，其他拒绝原因每次仅记录首个命中。UI/CameraUI/Empty 未尝试世界合批。未覆盖主线程分配是主线程总量减去所有阶段 Self，受帧边界影响；进程总量使用近似全局计数，两者不可精确相减推断其他线程分配。";
+    private const string CpuCaveats = "仅统计 RimUnity 主线程各阶段耗时与分配，不含渲染线程及 GPU。Inclusive 包含子阶段，请勿直接相加；Self 已扣除已插桩的子阶段。分位数为每帧累计值（含零调用帧），MaxCall 为单次调用峰值。阶段内可能包含宿主 API 与脚本回调。";
 
     private object CpuJson(LabCpuReport.Stage[] stages, LabCpuReport.BatchCounter[] reasons) => new
     {
         Enabled = cpu != null, Mode = cpu?.Mode.ToString() ?? "Off", StagesEnabled = cpu?.StagesEnabled == true,
-        BridgeCaveats = "Both enabled modes record two boundary timestamps, allocated-byte counters and process-wide GC counters; not zero-probe or GPU timing. GC deltas only locate observed counter changes between boundary reads, including other threads; not trigger attribution or pause duration. Standard deviation is population SD of valid frame windows, not uncertainty of a run mean.", Frames = cpu?.FrameCount ?? 0,
+        BridgeCaveats = "Main-thread CPU timing and allocation only (excludes GPU). GC counters are process-wide.", Frames = cpu?.FrameCount ?? 0,
         ClockFrequency = System.Diagnostics.Stopwatch.Frequency,
         InvalidScopes = cpu?.InvalidScopes ?? 0, CrossThreadScopesSkipped = cpu?.CrossThreadScopes ?? 0,
         SnapshotCoverage = SnapshotCoverage(), Families = FamilyStages(), Caveats = CpuCaveats, Stages = stages, BatchCounters = reasons, FrameWindows = LabCpuReport.Windows(cpu),
         TrailCpu = cpu?.Trails?.Snapshot(),
-        FrameWindowCaveats = "Disjoint timeline windows partition complete FrameEnqueued intervals; overlap source scopes, so never add them to stage times. EnqueueToPrePoll includes the preceding Observer callback, event tails and waits. Missing, partial or reordered boundaries are omitted, never reported as zero. BridgeToEnqueue covers host work after the bridge; it is not proof of a specific host subsystem's allocation.",
+        FrameWindowCaveats = "Disjoint timeline windows partition complete FrameEnqueued intervals and overlap stage scopes (do not add them to stage times). Incomplete boundary frames are omitted.",
         FrameData = "*.stages.csv, *.batch.csv and *.windows.csv; keyed by frame in *.frames.csv"
     };
 
@@ -26,7 +26,7 @@ internal sealed partial class LabSampler
         var text = new StringBuilder("CPU 阶段测量：" + (cpu == null ? "关闭（不提供 Bridge 耗时）" : cpu.Mode.ToString()) + "\n");
         var coverage = SnapshotCoverage();
         if (coverage != null)
-            text.AppendLine(FormattableString.Invariant($"快照覆盖：HDR {coverage.HdrCalls} 次 / {coverage.HdrCommands} 项；Bloom {coverage.BloomCalls} 次 / {coverage.BloomCommands} 项；Bloom 非空 {coverage.BloomNonemptyFrames}/{coverage.Frames} 帧；观测图层掩码 OR={coverage.BloomMask}。非空只证明 CPU 快照包含绘制项，不是 GPU 实际发光验证。"));
+            text.AppendLine(FormattableString.Invariant($"快照覆盖：HDR {coverage.HdrCalls} 次 / {coverage.HdrCommands} 项；Bloom {coverage.BloomCalls} 次 / {coverage.BloomCommands} 项；Bloom 非空 {coverage.BloomNonemptyFrames}/{coverage.Frames} 帧；图层掩码 OR={coverage.BloomMask}。"));
         long mainBytes = 0, observerBytes = 0; double observerMs = 0;
         for (int i = 0; i < count; i++)
         { mainBytes += samples[i].MainThreadAllocatedBytes; observerBytes += samples[i].ObserverAllocatedBytes; observerMs += samples[i].ObserverCpuMs; }
@@ -47,9 +47,9 @@ internal sealed partial class LabSampler
             text.AppendLine("主线程互斥时间窗口（与上述阶段重叠，不能再次相加）：window\tcomplete_frames\tmean_ms\tp95_ms\tmax_ms\tB/frame\tp99_ms\tstddev_ms\tgen0\tgen1\tgen2");
             foreach (var w in LabCpuReport.Windows(cpu))
                 text.AppendLine(FormattableString.Invariant($"{w.Name}\t{w.CompleteFrames}\t{w.MeanMs:F6}\t{w.P95Ms:F6}\t{w.MaxMs:F6}\t{w.BytesPerFrame:F1}\t{w.P99Ms:F6}\t{w.StdDevMs:F6}\t{w.Gen0}\t{w.Gen1}\t{w.Gen2}"));
-            text.AppendLine("EnqueueToPrePoll 包含上一帧统计回调、后续事件及等待；PrePollToBridge 为桥接更新前的宿主工作；Bridge 包含测试场更新；BridgeToEnqueue 为桥接更新后的宿主工作。缺失/不完整边界不计入窗口汇总，不能当作零耗时。窗口只缩小范围，不证明分配属于某个宿主子系统。");
+            text.AppendLine("注：EnqueueToPrePoll 含上一帧统计回调与等待；PrePollToBridge / BridgeToEnqueue 为桥接前后的宿主工作；Bridge 含测试场更新。缺失边界的帧已略过。");
         }
-        text.AppendLine("Bridge-only 仍包含边界计时、主线程分配与进程级 GC 计数开销，并非零探针。GC 只在 Bridge 边界读取，其他窗口不采集；其他线程触发也会被计入，不能据此归因 RU 或计算暂停时长。StdDev 为有效帧窗口的总体标准差，不是均值置信区间。");
+        text.AppendLine("注：GC 计数为进程级并在 Bridge 边界采样，StdDev 为有效帧窗口的总体标准差。");
         if (cpu?.Trails is { } trails)
         {
             var trail = trails.Snapshot();

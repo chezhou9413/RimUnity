@@ -52,7 +52,7 @@ internal static class PhysicsContactGeometry
     private static bool Mesh(ParticlePhysicsShape shape, ParticleTriangleMesh mesh, out Vector3 normal, out Vector3 point, out float depth)
     {
         normal = point = default; depth = -1;
-        if (shape.kind == ParticlePhysicsShape.Kind.Mesh && !shape.mesh.convex) throw new NotSupportedException("动态非凸 MeshCollider 需要凸体分解，当前不支持。");
+        if (shape.kind == ParticlePhysicsShape.Kind.Mesh && !shape.mesh.convex) throw new NotSupportedException("动态刚体不支持非凸 MeshCollider，请勾选 Convex 或改为静态碰撞体。");
         var poly = ConvexContactGeometry.Poly(shape);
         for (int i = 0; i < mesh.triangles.Length; i += 3)
         {

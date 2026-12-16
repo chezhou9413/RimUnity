@@ -16,7 +16,7 @@ internal static partial class Program
     {
         runtime = Path.GetFullPath(args[0]); game = Path.GetFullPath(args[1]); harmony = Path.GetFullPath(args[2]);
         AssemblyLoadContext.Default.Resolving += (_, name) => Resolve(name);
-        try { if (args[3] == "--alive-query") AliveQueryChecks.Run(); else if (args[3] == "--particle-bounds") CheckParticleBounds(); else if (args[3] == "--trail-reserve-single") BenchmarkTrailSingleRuntime(args[4]); else if (args[3] == "--trail-reserve-bench") BenchmarkTrailReservation(args[4], args[5]); else if (args[3] == "--measurement-load") CheckMeasurementLoad(); else if (args[3] == "--trail-phases") MeasureTrailPhases(args[4]); else if (args[3] == "--simulation-dispatch") SimulationDispatchChecks.Run(args[4]); else if (args[3] == "--simulation-dispatch-bench") SimulationDispatchChecks.Benchmark(); else if (args[3] == "--particle-detail") CheckParticleDetail(); else if (args[3] == "--billboard-math") CheckBillboardMath(Path.GetFullPath(args[4])); else if (args[3] == "--billboard-phases") MeasureBillboardPhases(); else if (args[3] == "--packed-billboards") CheckPackedBillboards(Path.GetFullPath(args[4])); else if (args[3] == "--attribute-evaluation") CheckAttributeEvaluation(Path.GetFullPath(args[4])); else if (args[3] == "--stream-pack") CheckStreamPacking(Path.GetFullPath(args[4])); else if (args[3] == "--mesh-directions") CheckMeshDirections(Path.GetFullPath(args[4])); else if (args[3] == "--geometry-batch") CheckGeometryBatch(Path.GetFullPath(args[4])); else if (args[3] == "--sort-reuse") CheckSortReuse(Path.GetFullPath(args[4])); else if (args[3] == "--noise-reuse") NoiseReuseChecks.Run(Path.GetFullPath(args[4])); else if (args[3] == "--trail-reuse") CheckTrailReuse(Path.GetFullPath(args[4])); else if (args[3] == "--mixed-stress") MixedStressChecks.Run(); else if (args[3] == "--particle-physics-timeline") ParticlePhysicsTimelineChecks.Run(); else if (args[3] == "--particle-turnover") ParticleTurnoverChecks.Run(); else if (args[3] == "--mesh-alignment") CheckMeshAlignment(); else Run(Path.GetFullPath(args[3]), args.Length > 4 && !string.IsNullOrWhiteSpace(args[4]) ? Path.GetFullPath(args[4]) : null); return 0; }
+        try { if (args[3] == "--prefab-clones") PrefabCloneChecks.Run(); else if (args[3] == "--alive-query") AliveQueryChecks.Run(); else if (args[3] == "--particle-bounds") CheckParticleBounds(); else if (args[3] == "--trail-reserve-single") BenchmarkTrailSingleRuntime(args[4]); else if (args[3] == "--trail-reserve-bench") BenchmarkTrailReservation(args[4], args[5]); else if (args[3] == "--measurement-load") CheckMeasurementLoad(); else if (args[3] == "--trail-phases") MeasureTrailPhases(args[4]); else if (args[3] == "--simulation-dispatch") SimulationDispatchChecks.Run(args[4]); else if (args[3] == "--simulation-dispatch-bench") SimulationDispatchChecks.Benchmark(); else if (args[3] == "--particle-detail") CheckParticleDetail(); else if (args[3] == "--billboard-math") CheckBillboardMath(Path.GetFullPath(args[4])); else if (args[3] == "--billboard-phases") MeasureBillboardPhases(); else if (args[3] == "--packed-billboards") CheckPackedBillboards(Path.GetFullPath(args[4])); else if (args[3] == "--attribute-evaluation") CheckAttributeEvaluation(Path.GetFullPath(args[4])); else if (args[3] == "--stream-pack") CheckStreamPacking(Path.GetFullPath(args[4])); else if (args[3] == "--mesh-directions") CheckMeshDirections(Path.GetFullPath(args[4])); else if (args[3] == "--geometry-batch") CheckGeometryBatch(Path.GetFullPath(args[4])); else if (args[3] == "--sort-reuse") CheckSortReuse(Path.GetFullPath(args[4])); else if (args[3] == "--noise-reuse") NoiseReuseChecks.Run(Path.GetFullPath(args[4])); else if (args[3] == "--trail-reuse") CheckTrailReuse(Path.GetFullPath(args[4])); else if (args[3] == "--mixed-stress") MixedStressChecks.Run(); else if (args[3] == "--particle-physics-timeline") ParticlePhysicsTimelineChecks.Run(); else if (args[3] == "--particle-turnover") ParticleTurnoverChecks.Run(); else if (args[3] == "--mesh-alignment") CheckMeshAlignment(); else Run(Path.GetFullPath(args[3]), args.Length > 4 && !string.IsNullOrWhiteSpace(args[4]) ? Path.GetFullPath(args[4]) : null); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
     private static void CheckTrailReuse(string baseline)
@@ -321,16 +321,19 @@ internal static partial class Program
         var particle = (ParticleSystem.Particle)rig.Particle(1, false);
         var type = typeof(ParticleSystem).GetNestedType("DrawSpace", BindingFlags.NonPublic);
         var ctor = type.GetConstructor(Flags, null, new[] { typeof(ParticleSystem) }, null);
-        var position = typeof(ParticleSystem).GetMethod("WorldPosition", Flags, null, new[] { typeof(ParticleSystem.Particle) }, null).CreateDelegate<Func<ParticleSystem.Particle, Vector3>>(system);
-        var velocity = typeof(ParticleSystem).GetMethod("WorldVelocity", Flags).CreateDelegate<Func<ParticleSystem.Particle, Vector3>>(system);
-        var scale = typeof(ParticleSystem).GetMethod("ParticleScale", Flags).CreateDelegate<Func<ParticleSystem.Particle, Vector3>>(system);
+        // Accept both by-value and readonly-ref runtimes with the same harness.
+        MethodInfo SystemMethod(string name) => typeof(ParticleSystem).GetMethods(Flags).Single(m =>
+            m.Name == name && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType != typeof(Vector3));
+        var position = CoordinateCall(system, "WorldPosition");
+        var velocity = CoordinateCall(system, "WorldVelocity");
+        var scale = CoordinateCall(system, "ParticleScale");
         object space = ctor.Invoke(new object[] { system });
         MethodInfo CoordinateMethod(string name) => type.GetMethods(Flags).Single(m => m.Name == name && m.GetParameters().Length == 1);
         Func<ParticleSystem.Particle, Vector3> CoordinateCall(object snapshot, string name)
         {
             var value = Expression.Parameter(typeof(ParticleSystem.Particle), "particle");
             return Expression.Lambda<Func<ParticleSystem.Particle, Vector3>>(
-                Expression.Call(Expression.Constant(snapshot, type), CoordinateMethod(name), value), value).Compile();
+                Expression.Call(Expression.Constant(snapshot), ReferenceEquals(snapshot, system) ? SystemMethod(name) : CoordinateMethod(name), value), value).Compile();
         }
         var fastPosition = CoordinateCall(space, "WorldPosition");
         var fastVelocity = CoordinateCall(space, "WorldVelocity");
@@ -363,7 +366,7 @@ internal static partial class Program
             var i = Expression.Variable(typeof(int), "i"); var frameSpace = Expression.Variable(type, "space");
             var p = Expression.Variable(typeof(ParticleSystem.Particle), "p"); var done = Expression.Label();
             Expression Eval(string name) => fast ? Expression.Call(frameSpace, CoordinateMethod(name), p)
-                : Expression.Call(Expression.Constant(system), typeof(ParticleSystem).GetMethod(name, Flags, null, new[] { typeof(ParticleSystem.Particle) }, null), p);
+                : Expression.Call(Expression.Constant(system), SystemMethod(name), p);
             var statements = new List<Expression>();
             if (fast) statements.Add(Expression.IfThen(Expression.Equal(Expression.Modulo(i, Expression.Constant(40)), Expression.Constant(0)),
                 Expression.Assign(frameSpace, Expression.New(ctor, Expression.Constant(system)))));

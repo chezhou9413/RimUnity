@@ -25,6 +25,10 @@ internal static class ParticleDrawBatch
     private enum Layout { Particle, Strip, LitStrip }
     private static Layout pageLayout;
     private static Slot pending;
+    // A split page would immediately deinterleave a packed mesh or trail.
+    // This is only a writer hint. Prepare still owns all draw boundaries.
+    internal static bool HasPackedPage => pending != null && pageLayout == Layout.Particle && pending.Mesh.HasPackedParticleVertices;
+    internal static bool PreferPackedVertices => pending == null || pageLayout != Layout.Particle || HasPackedPage;
     private static Material material;
     internal static bool Sampling;
     internal static int Inputs { get; private set; }

@@ -1,5 +1,15 @@
 # Particle upload regression and host benchmark
 
+Use `--channel-upload` after the game directory argument to check Strip, LitStrip
+and unpacked particle uploads in the real native CPU buffers without creating a GPU
+device. The harness checks vertex bytes, public UV edits and invalid prior ranges.
+Compare the printed digest (including indices and bounds) between builds. It measures
+dirty Flush alone and Clear + 32 appends + Flush, with 8192 vertices and 16 ranges.
+Each case warms up for at least 1000 iterations and 300 ms, then takes seven samples
+of 300 iterations and requires zero managed allocation. Run the same harness in
+independent processes with `RIMUNITY_RUNTIME_DIR` set to each runtime directory,
+`DOTNET_TieredCompilation=0` and A-B-B-A order. These timings exclude GPU work.
+
 Build the current runtime, then run (.NET 10, Windows, installed 1.7 host):
 
 ```powershell

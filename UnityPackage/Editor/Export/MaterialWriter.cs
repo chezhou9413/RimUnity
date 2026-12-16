@@ -22,22 +22,22 @@ namespace RimUnity.Editor
             {
                 target = shader.EndsWith("Additive", StringComparison.Ordinal) ? "RimUnity_ParticleAdditive" : "RimUnity_ParticleAlpha";
                 colorProperty = "_TintColor"; legacyParticle = !shader.StartsWith("Mobile/", StringComparison.Ordinal);
-                if (material.IsKeywordEnabled("SOFTPARTICLES_ON")) throw new NotSupportedException(path + "：深度软粒子不在首阶段范围。");
+                if (material.IsKeywordEnabled("SOFTPARTICLES_ON")) throw new NotSupportedException(path + "：暂不支持深度软粒子（SOFTPARTICLES_ON）。");
             }
             else if (shader == "Universal Render Pipeline/Particles/Unlit")
             {
                 if (material.GetFloat("_Surface") != 1 || material.GetFloat("_AlphaClip") != 0 || material.GetFloat("_ColorMode") != 0 || material.IsKeywordEnabled("_SOFTPARTICLES_ON") || material.IsKeywordEnabled("_FADING_ON") || material.IsKeywordEnabled("_FLIPBOOKBLENDING_ON"))
                     throw new NotSupportedException(path + "：粒子需要透明、Multiply 颜色、无软粒子／相机淡化／插帧设置。");
                 int blend = (int)material.GetFloat("_Blend");
-                if (blend != 0 && blend != 2) throw new NotSupportedException(path + "：粒子仅接通 Alpha／Additive 混合。");
+                if (blend != 0 && blend != 2) throw new NotSupportedException(path + "：URP 粒子当前仅支持 Alpha 和 Additive 混合。");
                 target = blend == 2 ? "RimUnity_ParticleAdditive" : "RimUnity_ParticleAlpha"; textureProperty = "_BaseMap"; colorProperty = "_BaseColor";
             }
             else if (shader == "Universal Render Pipeline/Unlit")
             {
-                if (material.GetFloat("_AlphaClip") != 0) throw new NotSupportedException(path + "：URP AlphaClip 尚未接通。");
+                if (material.GetFloat("_AlphaClip") != 0) throw new NotSupportedException(path + "：暂不支持 URP AlphaClip。");
                 bool transparent = material.GetFloat("_Surface") != 0;
-                if (transparent && material.GetFloat("_Blend") != 0) throw new NotSupportedException(path + "：URP 当前只接通 Alpha 混合。");
-                if (material.GetFloat("_Cull") != 2) throw new NotSupportedException(path + "：URP 非背面剔除尚未接通。");
+                if (transparent && material.GetFloat("_Blend") != 0) throw new NotSupportedException(path + "：URP Unlit 透明模式当前仅支持 Alpha 混合。");
+                if (material.GetFloat("_Cull") != 2) throw new NotSupportedException(path + "：URP Unlit 暂不支持非背面剔除。");
                 target = transparent ? "RimUnity_Transparent" : "RimUnity_Unlit";
                 textureProperty = "_BaseMap"; colorProperty = "_BaseColor";
             }
@@ -51,7 +51,7 @@ namespace RimUnity.Editor
             {
                 if (target == "RimUnity_ParticleAdditive") target = "RimUnity_UIAdditive";
                 else if (target == "RimUnity_ParticleAlpha" || target == "RimUnity_Transparent" || target == "RimUnity_UI") target = "RimUnity_UI";
-                else throw new NotSupportedException(path + "：该不透明材质的 UI 管线尚未接通。");
+                else throw new NotSupportedException(path + "：暂不支持将该不透明材质用于 UI。");
             }
             Put("shader", target);
             if (target.StartsWith("RimUnity_StandardParticle", StringComparison.Ordinal))
@@ -100,7 +100,7 @@ namespace RimUnity.Editor
                     passes.Add(new ValueData { kind = "asset", text = resources.AddShader(material, ui, path + ".pass[" + i + "]", programPass, cameraUi: cameraUi) });
                 }
                 if (passes.Count == 0) throw new NotSupportedException(path + "：材质没有启用的颜色 Pass。");
-                if (ui && passes.Count > 1) throw new NotSupportedException(path + "：UI 自定义多颜色 Pass 尚未接通。");
+                if (ui && passes.Count > 1) throw new NotSupportedException(path + "：暂不支持 UI 自定义多颜色 Pass 材质。");
                 data.members.Add(new MemberData { name = "shader", value = passes[0] });
                 data.members.Add(new MemberData { name = "shaderPasses", value = new ValueData { kind = "array", items = passes } });
             }

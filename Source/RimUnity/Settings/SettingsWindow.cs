@@ -86,8 +86,8 @@ internal static class SettingsWindow
         Value(list, L("提供方", "Provider"), RuntimeInfo.Provider);
         Value(list, L("内置副本数", "Embedded copies"), RuntimeInfo.EmbeddedCopies.ToString());
         list.Label(RuntimeInfo.IsStandalone
-            ? L("独立前置优先。内置载荷均不挂载、不初始化。", "Standalone takes priority. Embedded payloads are not mounted or initialized.")
-            : L("仅选中的一份运行时和资源生效，其他副本不重复运行。", "Only the selected runtime and resources are active. Other copies do not run again."));
+            ? L("独立前置优先启用，其他 Mod 内置的运行时副本不会加载。", "Standalone mod takes priority. Embedded copies in other mods will not be loaded.")
+            : L("仅启用当前选中的运行时与资源，其余副本不会重复加载。", "Only the selected runtime and resources are active. Other copies will not be loaded."));
         if (!string.IsNullOrEmpty(RuntimeInfo.PayloadHash)) Value(list, "SHA-256", RuntimeInfo.PayloadHash);
         Value(list, L("资源目录", "Resources"), RuntimeInfo.ResourceRoot);
         list.Label(L("本地选择，无联网检测或自动更新；支持离线游玩。", "Local selection only. No online checks or automatic updates; offline play is supported."));
@@ -97,8 +97,8 @@ internal static class SettingsWindow
     private static void About(Listing_Standard list)
     {
         list.Label("RimUnity · " + RuntimeInfo.Version);
-        list.Label(L("RimUnity 基于 RimWorld 的 Waylith 引擎提供兼容接口，不包含、也不另行加载一份真正的 Unity 引擎。",
-            "RimUnity provides compatibility APIs on RimWorld's Waylith engine. It does not include or load a separate, real Unity engine."));
+        list.Label(L("RimUnity 基于 RimWorld 的 Waylith 引擎提供 Unity 兼容接口，不包含也不会加载独立的 Unity 引擎。",
+            "RimUnity provides Unity compatibility APIs on RimWorld's Waylith engine. It does not include or load a separate Unity engine."));
         if (Group(list, L("社区与贡献者", "Community & contributors"), ref community))
         {
             list.Label("chezhou9413 · keeptpa · Karl-441");

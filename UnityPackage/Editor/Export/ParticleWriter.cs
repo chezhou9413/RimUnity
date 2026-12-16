@@ -140,13 +140,13 @@ namespace RimUnity.Editor
 
         private static void Validate(ParticleSystem s, string path)
         {
-            void Reject(bool condition, string feature) { if (condition) throw new NotSupportedException(path + "：尚未接通 " + feature); }
+            void Reject(bool condition, string feature) { if (condition) throw new NotSupportedException(path + "：暂不支持 " + feature); }
             if (s.collision.enabled && s.collision.quality != ParticleSystemCollisionQuality.High)
                 Debug.LogWarning(path + "：Medium／Low 碰撞使用同一高精度几何查询，未实现 Unity 的体素缓存优化。", s);
             if (s.lights.enabled && s.lights.light != null)
             {
                 Reject(s.lights.light.type != LightType.Point || s.lights.light.shadows != LightShadows.None || s.lights.light.cookie != null, "聚光／定向光／实时阴影／Cookie");
-                Debug.LogWarning(path + "：粒子 Lights 使用 RimWorld 格子照明；范围上限 40 格，十赫兹更新，不提供三维逐像素受光。", s);
+                Debug.LogWarning(path + "：粒子 Lights 使用 RimWorld 格子照明（范围上限 40 格，10 Hz 更新），不提供三维逐像素光照。", s);
             }
             Reject(s.main.customSimulationSpace == null && s.main.simulationSpace == ParticleSystemSimulationSpace.Custom, "缺失 CustomSimulationSpace 引用");
             var shape = s.shape.shapeType;

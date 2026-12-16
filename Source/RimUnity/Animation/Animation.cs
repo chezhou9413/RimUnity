@@ -85,7 +85,7 @@ public sealed class Animation : MonoBehaviour, IEnumerable
         foreach (AnimationState state in states)
             if (state.enabled)
             {
-                if (result != null) throw new NotSupportedException("Legacy Animation 多状态混合尚未接通。");
+                if (result != null) throw new NotSupportedException("暂不支持 Legacy Animation 多状态混合。");
                 result = state;
             }
         return result;
@@ -97,8 +97,8 @@ public sealed class Animation : MonoBehaviour, IEnumerable
     private void SampleState(AnimationState state)
     {
         if (state.clip == null) throw new InvalidOperationException("Legacy 动画状态缺少 Clip：" + state.name);
-        if (state.layer != 0 || state.weight != 1) throw new NotSupportedException("Legacy Animation 分层和权重混合尚未接通。");
-        if (state.clip.events.Length != 0) throw new NotSupportedException("Legacy Animation 事件尚未接通。");
+        if (state.layer != 0 || state.weight != 1) throw new NotSupportedException("暂不支持 Legacy Animation 分层与权重混合。");
+        if (state.clip.events.Length != 0) throw new NotSupportedException("暂不支持 Legacy Animation 事件。");
         if (sampler == null) { sampler = gameObject.AddComponent<Animator>(); sampler.enabled = false; }
         float t = state.time, duration = state.length;
         t = Mode(state) switch

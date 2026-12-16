@@ -18,9 +18,9 @@ namespace RimUnity.Editor
             if (type != "Spine.Unity.SkeletonGraphic") return false;
             var serialized = new SerializedObject(component);
             foreach (string setting in new[] { "enableSeparatorSlots", "meshGenerator.settings.tintBlack", "meshGenerator.settings.canvasGroupCompatible" })
-                if (serialized.FindProperty(setting)?.boolValue == true) throw new NotSupportedException(path + "：Spine 设置尚未接通：" + setting);
+                if (serialized.FindProperty(setting)?.boolValue == true) throw new NotSupportedException(path + "：暂不支持 Spine 设置：" + setting);
             if (serialized.FindProperty("layoutScaleMode").enumValueIndex != 0 || serialized.FindProperty("meshGenerator.settings.zSpacing").floatValue != 0)
-                throw new NotSupportedException(path + "：Spine 自动布局或槽深度偏移尚未接通。");
+                throw new NotSupportedException(path + "：暂不支持 Spine 自动布局或槽位深度偏移。");
             foreach (string name in new[] { "skeletonDataAsset", "initialSkinName", "initialFlipX", "initialFlipY", "startingAnimation", "startingLoop", "timeScale", "freeze", "color", "raycastTarget", "maskable" })
                 data.members.Add(writer.Property(component, name, path));
             foreach (string name in new[] { "pivotOffset", "physicsPositionInheritanceFactor", "physicsRotationInheritanceFactor", "physicsMovementRelativeTo", "unscaledTime" })
@@ -45,7 +45,7 @@ namespace RimUnity.Editor
             if (type == "Spine.Unity.SkeletonDataAsset")
             {
                 if (((IList)Field(asset, "skeletonDataModifiers")).Count != 0 || (UnityEngine.Object)Field(asset, "controller") != null)
-                    throw new NotSupportedException(path + "：Spine 数据修改器和 Mecanim 控制器尚未接通。");
+                    throw new NotSupportedException(path + "：暂不支持 Spine 数据修改器和 Mecanim 控制器。");
                 fields = new[] { "atlasAssets", "skeletonJSON", "scale", "defaultMix", "fromAnimation", "toAnimation", "duration" };
                 var text = (TextAsset)Field(asset, "skeletonJSON");
                 data.members.Add(new MemberData { name = "isBinary", value = writer.Write(AssetDatabase.GetAssetPath(text).EndsWith(".skel.bytes", StringComparison.OrdinalIgnoreCase), path) });

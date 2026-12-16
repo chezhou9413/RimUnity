@@ -136,7 +136,7 @@ internal sealed partial class PerformanceLab
         var fit = LabMeasurementPlan.FitMixed(measurementRuns);
         var trailFit = LabMeasurementPlan.FitTrails(measurementRuns);
         var trailWrites = LabMeasurementPlan.CompareTrailWrites(measurementRuns);
-        const string caveats = "CPU main-thread elapsed time, not GPU or whole-module CPU usage. Both enabled modes retain boundary timestamp/allocation/process-GC probes and common workload observers. Inactive source probe calls remain in both modes; comparison measures collection overhead, not a build with all diagnostic call sites removed. GC counter changes can be caused by other threads; not RU trigger attribution or pause duration. Off has no Bridge measurement (ValidBridgeFrames=0). Two repeats provide an observed spread, not a statistical confidence interval. P95/P99 comparisons use per-run quantiles, not pooled quantiles. Regression uses actual mean active systems/particles, not configured caps; coefficients describe this mixed workload, not universal unit costs. Trail regression is whole-Bridge association and also includes particle simulation/rendering. Actual workload variation, host load, frequency, camera and GC can confound fits. No warmup/creation/export time is included in valid Bridge windows. Partial/failed runs are not included.";
+        const string caveats = "Main-thread CPU elapsed time only (excludes GPU). GC deltas are process-wide. Off mode does not record Bridge timing. Regression coefficients describe this mixed workload only; partial/failed runs are excluded.";
         var text = new StringBuilder("RimUnity 自动测量汇总 / schema 1\n状态：" + status + "\n");
         text.AppendLine("name\tmode\tsystems\tparticles\tparticle_stddev\ttrail_points\tvertices\tindices\tbridge_mean_ms\tbridge_stddev_ms\tp95_ms\tp99_ms\tvalid_frames");
         foreach (var r in measurementRuns)
@@ -144,7 +144,7 @@ internal sealed partial class PerformanceLab
         text.AppendLine("探针对照：" + JsonSerializer.Serialize(probe));
         text.AppendLine("Bridge ≈ a×实际系统数 + b×实际粒子数 + c：" + JsonSerializer.Serialize(fit));
         text.AppendLine("拖尾点关联：" + JsonSerializer.Serialize(trailFit));
-        text.AppendLine("同进程拖尾旧/新对照（新减旧，含双方共有的系统级探针，不是置信区间）：" + JsonSerializer.Serialize(trailWrites));
+        text.AppendLine("拖尾旧/新对照（新减旧）：" + JsonSerializer.Serialize(trailWrites));
         text.AppendLine(caveats);
         foreach (var r in measurementRuns) text.AppendLine(r.Job.Name + ": " + r.Report);
         File.WriteAllText(measurementPrefix + ".txt", text.ToString(), new UTF8Encoding(false));

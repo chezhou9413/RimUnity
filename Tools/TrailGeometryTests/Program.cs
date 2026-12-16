@@ -109,6 +109,12 @@ Console.WriteLine($"PASS: {triangles} camera-facing strip/corner/cap triangles i
 AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(game,"RimWorld.dll"));
 var waylith=AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(game,"Waylith.dll"));
 var loader = waylith.GetType("Waylith.Rendering.ShaderSourceLoader", true);
+// Recent hosts ship the built-in SceneDefault shader in the game asset pack.
+var packPath = Path.Combine(game, "Assets.zip");
+using var pack = File.Exists(packPath) && loader.GetMethod("UseAssetPack") != null
+    ? (IDisposable)waylith.GetType("Waylith.Assets.AssetPack", true).GetMethod("TryOpen").Invoke(null, new object[] { packPath })
+    : null;
+if (pack != null) loader.GetMethod("UseAssetPack").Invoke(null, new object[] { pack, "Rendering/Shaders/" });
 foreach (string directory in new[] {"Rendering/Shaders", "Data/Core/Shaders", "Data/Core/Shaders/Map"})
     loader.GetMethod("RegisterShaderSourceDirectory").Invoke(null, new object[]{Path.Combine(game, directory)});
 var batchShaders = assembly.GetType("RimUnity.Rendering.ParticleBatchShaders", true);
@@ -253,3 +259,13 @@ if(points.Count!=2 || Math.Abs(PointRemaining(0)-.20f)>.00001f || Math.Abs(Point
 particleSystemType.GetMethod("AgeTrails",flags).Invoke(particleSystem,new object[]{.26f});
 if(points.Count!=0)throw new Exception("Expired trail points retained.");
 Console.WriteLine("PASS: particle trail lifetime follows particle starting lifetime, old/new samples age separately and expired points are removed.");
+
+if (args.Length <= 3)
+    GeometryPipelineChecks.LineModes();
+else
+{
+    // Use a single-pass shader with the same empty program in both processes.
+    batchShaders.GetMethod("Register", BindingFlags.Static | BindingFlags.NonPublic)
+        .Invoke(null, new object[] { plainEngineShader, "", "" });
+    GeometryPipelineChecks.Run(Activator.CreateInstance(materialType, new[] { plainShader }), args[3]);
+}
