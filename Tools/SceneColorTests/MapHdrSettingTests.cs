@@ -56,7 +56,7 @@ internal static partial class Program
                         bool capturedLight = (bool)lightLookup.Invoke(lightFrames, lightArgs);
                         if (capturedLegacy != expectLegacy) throw new Exception($"Legacy capture mismatch for {modeName}.");
                         if (capturedLight != expectLight) throw new Exception($"Experiment capture mismatch for {modeName}.");
-                        object bloomFrame = settingsType.GetMethod("Snapshot", members).Invoke(settings, null);
+                        object bloomFrame = settingsType.GetMethod("Snapshot", members).Invoke(settings, new object[] { map.FrameNumber });
                         using (var dispose = (IDisposable)bloomFrame)
                         {
                             int mask = (int)bloomFrame.GetType().GetProperty("LayerMask", members).GetValue(bloomFrame);
@@ -71,7 +71,7 @@ internal static partial class Program
 
                 settingsType.GetMethod("SetLayerEnabled", members).Invoke(settings, new object[] { 29, true });
                 settingsType.GetField("enabled", members).SetValue(settings, false);
-                object controlled = settingsType.GetMethod("Snapshot", members).Invoke(settings, null);
+                object controlled = settingsType.GetMethod("Snapshot", members).Invoke(settings, new object[] { frame });
                 using (var dispose = (IDisposable)controlled)
                 {
                     int mask = (int)controlled.GetType().GetProperty("LayerMask", members).GetValue(controlled);

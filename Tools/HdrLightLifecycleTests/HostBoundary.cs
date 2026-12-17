@@ -371,7 +371,7 @@ namespace RimUnity.Rendering
         internal RenderTexture Result => null;
         internal void Begin(in FrameContext ctx, RenderTexture scene, int frame, bool clear) { }
         internal void BindDepth(in FrameContext ctx, RenderTexture scene) { }
-        internal void Record(in FrameContext ctx, RenderTexture scene, HdrDrawFrame snapshot, int min, int max) { }
+        internal void RecordRange(in FrameContext ctx, RenderTexture scene, HdrDrawFrame snapshot, int min, int max, bool finishColor) { }
         internal void WriteScene(in FrameContext ctx, RenderTexture scene, int frame) { }
         internal void RebuildTargets(IRenderContext context) { }
         public void Dispose() { }

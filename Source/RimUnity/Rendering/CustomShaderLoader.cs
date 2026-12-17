@@ -51,7 +51,29 @@ internal static class CustomShaderLoader
         string vertexPath = catalog.Describe(data.vertexFile), fragmentPath = catalog.Describe(data.fragmentFile);
         string vertex = catalog.ReadAllText(data.vertexFile), fragment = catalog.ReadAllText(data.fragmentFile);
         ShaderBindingValidation.Validate(vertex, fragment);
-        var layout = CustomShaderTextureLayout.BindTexelSizes(ShaderStorageLayout.Extract(fragment, data.key));
+        byte[] depthStage = null;
+        MaterialLayout depthLayout = null;
+        string depthFailure = "未识别到可升级的片元深度入口";
+        if (data.profile == "world" && Array.IndexOf(data.approximations, MapDepthShader.Ground) >= 0)
+        {
+            try
+            {
+                string upgraded = MapDepthShader.Upgrade(vertex, fragment);
+                if (upgraded != null)
+                {
+                    var candidate = ShaderStorageLayout.Extract(upgraded, data.key);
+                    if (!candidate.HasErrors && Array.Exists(candidate.TextureSlots, s => s.PropertyName == Material.MapDepthProperty))
+                    {
+                        depthStage = RuntimeShaderCompiler.Compile(upgraded, fragmentPath, "main", RuntimeShaderLanguage.Glsl, RuntimeShaderStage.Fragment);
+                        depthLayout = candidate;
+                        fragment = upgraded;
+                    }
+                    else depthFailure = "地图深度纹理布局不兼容";
+                }
+            }
+            catch (Exception e) { depthFailure = e.Message; }
+        }
+        var layout = CustomShaderTextureLayout.BindTexelSizes(depthLayout ?? ShaderStorageLayout.Extract(fragment, data.key));
         var inputs = ShaderMetadataParser.ExtractVertexInputLayout(vertex, data.key);
         if (layout.HasErrors || inputs.HasErrors)
             throw new InvalidDataException("Shader 布局不合法：" + data.sourceName);
@@ -76,7 +98,7 @@ internal static class CustomShaderLoader
             new DepthBiasState(data.depthBiasConstant, data.depthBiasSlope));
         var stages = new PrecompiledShaderStages(
             RuntimeShaderCompiler.Compile(vertex, vertexPath, "main", RuntimeShaderLanguage.Glsl, RuntimeShaderStage.Vertex),
-            RuntimeShaderCompiler.Compile(fragment, fragmentPath, "main", RuntimeShaderLanguage.Glsl, RuntimeShaderStage.Fragment), false);
+            depthStage ?? RuntimeShaderCompiler.Compile(fragment, fragmentPath, "main", RuntimeShaderLanguage.Glsl, RuntimeShaderStage.Fragment), false);
         //清单资源按完整键注册，不再额外登记会被 NormalizePath 截断的文件路径别名。
         var shader = new Waylith.Rendering.Shader(data.key, string.Empty, program, data.keywords, layout, pipeline, vertexInputLayout: inputs, precompiledStages: stages);
         if (shader.HasErrors) throw new InvalidDataException("Shader 注册前校验失败：" + data.sourceName);
@@ -89,8 +111,9 @@ internal static class CustomShaderLoader
                 //仍存在的渲染差异继续警告；已解决的差异应从导出资源中移除。
                 string message = approximation switch
                 {
-                    "软粒子深度使用世界 Y=0 地表；不包含建筑、模型或其他粒子的遮挡。" =>
-                        "粒子只会在靠近地面（Y=0）时淡出，建筑、模型和其他粒子不会产生这种遮挡效果。",
+                    MapDepthShader.Ground when depthStage != null =>
+                        "启用地图深度时，队列 3000 起按需采样此前写入的深度。关闭时、无写入的像素、离屏及不支持的通道使用 Y=0 地表。",
+                    MapDepthShader.Ground => $"此程序的深度交界仅使用 Y=0 地表，无法反映场景几何。原因是{depthFailure}",
                     "程序按 Linear 计算后编码到宿主 UNorm 场景；透明叠加沿用宿主的 Gamma 混合，HDR 超出场景格式范围的部分仍会截断。" =>
                         "Shader 按线性颜色计算，但游戏用 Gamma 方式叠加透明颜色，亮度超过场景格式上限时也会被截断，效果可能和 Unity 里不同。",
                     "GrabPass 按渲染队列共享一次场景快照，不逐对象重复抓取。" =>
@@ -111,13 +134,14 @@ internal static class CustomShaderLoader
                         "ForwardBase 使用 RimUnity 的太阳或离屏方向光阴影，保留深度偏移、阴影强度和九点 PCF 滤波；和 Surface 一样，月光部分不接收阴影，也不读取 Unity 的屏幕空间阴影纹理。",
                     _ => null
                 };
-                if (!reportedApproximations.Add(data.sourceName + "\n" + approximation)) continue;
+                //同名 Shader 的不同变体可能只有部分能接入深度，分别报告成功和回退。
+                if (!reportedApproximations.Add(data.sourceName + "\n" + (approximation == MapDepthShader.Ground ? message : approximation))) continue;
                 //旧导出的整数幂已完成兼容处理；屏幕 UI 的颜色合成约定保留为普通说明。
                 //其余未解决的渲染限制仍输出警告，尤其保留旧 smoothstep 的除零提示。
                 bool informational = approximation == "常量正整数幂 2～64 使用乘法展开；负底数按整数幂计算，属于旧 Shader 写法的兼容处理，并非 HLSL pow 的负底数语义保证。"
                     || (data.profile == "ui" && approximation == "程序按 Linear 计算后编码到宿主 UNorm 场景；透明叠加沿用宿主的 Gamma 混合，HDR 超出场景格式范围的部分仍会截断。");
                 string diagnostic = "[RimUnity] " + data.sourceName + "：" + (message ?? approximation);
-                if (informational) Verse.Log.Message(diagnostic);
+                if (informational || (approximation == MapDepthShader.Ground && depthStage != null)) Verse.Log.Message(diagnostic);
                 else Verse.Log.Warning(diagnostic);
             }
         return RestorePasses(catalog, data, Wrap(data, shader));

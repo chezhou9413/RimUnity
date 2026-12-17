@@ -69,11 +69,13 @@ internal static class ShaderLabParser
                             if (manifest.grabTexture != null || passes != 0 || profile != "world")
                                 throw new NotSupportedException("只支持世界颜色 Pass 前的一次场景抓取。");
                             tokens.Expect("{");
-                            manifest.grabTexture = tokens.Peek == "}" ? "_GrabTexture" : tokens.String();
+                            bool anonymousGrab = tokens.Peek == "}";
+                            manifest.grabTexture = anonymousGrab ? "_GrabTexture" : tokens.String();
                             tokens.Expect("}");
                             if (!Regex.IsMatch(manifest.grabTexture, @"^[A-Za-z_]\w*$"))
                                 throw new InvalidDataException("GrabPass 纹理名称无效。");
-                            manifest.approximations.Add("GrabPass 按渲染队列共享一次场景快照，不逐对象重复抓取。");
+                            //命名 GrabPass 本就共享截图，只有匿名形式需要逐对象抓取。
+                            if (anonymousGrab) manifest.approximations.Add("GrabPass 按渲染队列共享一次场景快照，不逐对象重复抓取。");
                         }
                         else ShaderLabStates.Read(tokens, state, manifest);
                     }

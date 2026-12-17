@@ -13,7 +13,7 @@ using NativeTarget = Waylith.Rendering.RenderTexture;
 namespace RimUnity.Rendering;
 
 //在地图原有队列切片中切换浮点附件，保留水面、抓屏和其他地图阶段的调用顺序。
-internal static class HdrMapHooks
+internal static partial class HdrMapHooks
 {
     private static readonly Type MapPassType = AccessTools.TypeByName("RimWorldWaylith.Rendering.MapRenderFeature+MapMainPass")
         ?? throw new TypeLoadException("宿主缺少地图颜色绘制入口。");
@@ -27,6 +27,7 @@ internal static class HdrMapHooks
         ?? throw new MissingFieldException(MapPassType.FullName, "renderer");
     private sealed class SliceState
     {
+        internal bool BoundDepth;
         internal HdrLightFrame Light;
         internal NativeTarget Scene;
         internal List<HdrLightFrame.DrawRun> Runs;
@@ -67,6 +68,7 @@ internal static class HdrMapHooks
         private static void Postfix(object __result)
         {
             if (__result is not MeshDrawFrame frame) return;
+            Depth.Capture(frame);
             var mode = RimUnityMod.Bloom?.mapHdrMode ?? MapHdrMode.None;
             // BackdropAttachment 路径未接管；保留宿主原样绘制。
             if (frame.PreserveSceneColor)
@@ -92,6 +94,7 @@ internal static class HdrMapHooks
     {
         private static void Prefix(MeshDrawFrame __instance)
         {
+            Depth.ReleaseFrame(__instance);
             if (Frames.TryGetValue(__instance, out var snapshot))
             { Frames.Remove(__instance); snapshot.Dispose(); }
             if (LightFrames.TryGetValue(__instance, out var light))
@@ -104,9 +107,11 @@ internal static class HdrMapHooks
     {
         private static MethodBase TargetMethod() => AccessTools.Method(MapPassType, "RecordSlice");
         private static bool Prefix(object __instance, object ___sceneTargets, in FrameContext ctx,
-            ref MeshDrawFrame meshFrame, PassAttachment attachment, bool clear, int queueMin, int queueMax,
+            ref MeshDrawFrame meshFrame, ref PassAttachment attachment, ref bool clear, ref int queueMin, int queueMax,
             ref SliceState __state)
         {
+            if (Depth.Prepare(__instance, ___sceneTargets, in ctx, meshFrame, ref attachment, ref clear, ref queueMin, queueMax))
+                __state = new SliceState { BoundDepth = true };
             bool legacy = Frames.TryGetValue(meshFrame, out var snapshot);
             bool experiment = LightFrames.TryGetValue(meshFrame, out var light);
             if (Diagnostics.RenderDebugReport.Collecting) Diagnostics.RenderDebugReport.Stage("MapSlice", "frame=" + meshFrame.FrameNumber + "; slot=" + ctx.SubmissionFrameIndex + "; format=" + ctx.ColorFormat + "; depth=" + ctx.DepthFormat + "; samples=" + ctx.SampleCount + "; HDR=" + (legacy ? "Legacy" : experiment ? "Experiment" : "off") + "; clear=" + clear + "; queue=" + queueMin + ".." + queueMax);
@@ -121,7 +126,9 @@ internal static class HdrMapHooks
                     target.Begin(in ctx, scene, meshFrame.FrameNumber, false);
                     target.BindDepth(in ctx, scene);
                 }
-                target.Record(in ctx, scene, snapshot, queueMin, queueMax);
+                bool intermediate = Depth.Intermediate(meshFrame);
+                target.RecordRange(in ctx, scene, snapshot, queueMin, queueMax, !intermediate);
+                if (intermediate) return false;
                 target.WriteScene(in ctx, scene, meshFrame.FrameNumber);
                 Outputs.AddOrUpdate(scene, new Output(meshFrame.FrameNumber, target.Result));
                 return false;
@@ -153,15 +160,13 @@ internal static class HdrMapHooks
             //宿主先画首段外壳，其余光与外壳由 Postfix 按原顺序交替记录。
             var under = HdrDrawFrame.Shell(light.Shell, MeshDrawFrame.RentList(), MeshDrawFrame.RentList());
             if (startsWithShell) under.PersistentDraws.AddRange(runs[0].Draws);
-            __state = new SliceState
-            {
-                Light = light,
-                Scene = Current(___sceneTargets, ctx.SubmissionFrameIndex),
-                Runs = runs,
-                NextRun = startsWithShell ? 1 : 0,
-                Under = under,
-                LoadAttachment = loadAttachment
-            };
+            __state ??= new SliceState();
+            __state.Light = light;
+            __state.Scene = Current(___sceneTargets, ctx.SubmissionFrameIndex);
+            __state.Runs = runs;
+            __state.NextRun = startsWithShell ? 1 : 0;
+            __state.Under = under;
+            __state.LoadAttachment = loadAttachment;
             meshFrame = under;
             //空 under 不能交给宿主 RecordPass：会把 MeshBatchRenderer 标成 sceneReady=false，整帧不再画。
             if (!startsWithShell)
@@ -170,6 +175,11 @@ internal static class HdrMapHooks
                 return false;
             }
             return true;
+        }
+
+        private static void Finalizer(SliceState __state)
+        {
+            if (__state?.BoundDepth == true) Depth.Unbind();
         }
 
         private static void Postfix(object __instance, in FrameContext ctx, SliceState __state)
@@ -235,6 +245,7 @@ internal static class HdrMapHooks
         private static MethodBase TargetMethod() => AccessTools.Method(MapPassType, "OnRenderTargetRebuilt");
         private static void Prefix(object __instance, IRenderTarget __0)
         {
+            Depth.Release(__instance);
             if (__0 is not IRenderContext context) return;
             if (Targets.TryGetValue(__instance, out var target)) target.RebuildTargets(context);
             if (LightTargets.TryGetValue(__instance, out var light)) light.RebuildTargets(context);
@@ -249,6 +260,7 @@ internal static class HdrMapHooks
     //地图绘制通道退出时释放其渲染器和附件。
     private static void Release(object owner)
     {
+        Depth.Release(owner);
         if (Targets.TryGetValue(owner, out var target))
         { target.Dispose(); Targets.Remove(owner); }
         if (LightTargets.TryGetValue(owner, out var light))

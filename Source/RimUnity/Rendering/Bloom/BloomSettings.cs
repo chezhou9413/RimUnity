@@ -11,6 +11,7 @@ public sealed partial class BloomSettings : ModSettings
     public bool enabled;
     //地图 HDR 独立于 Bloom；新建设置或缺省时走 Experiment。
     public MapHdrMode mapHdrMode = MapHdrMode.Experiment;
+    public bool mapDepthEnabled = true;
     public int layerMask;
     public float threshold = .8f, intensity = .6f, softKnee = .5f, scatter = .65f;
     //内容模组在地图生命周期内接管自己的层，不改写玩家保存的手动选择。
@@ -42,6 +43,7 @@ public sealed partial class BloomSettings : ModSettings
     {
         enabled = false;
         mapHdrMode = MapHdrMode.Experiment;
+        mapDepthEnabled = true;
         layerMask = 0;
         threshold = .8f;
         intensity = .6f;
@@ -53,6 +55,7 @@ public sealed partial class BloomSettings : ModSettings
     {
         Scribe_Values.Look(ref enabled, "bloomEnabled", false);
         Scribe_Values.Look(ref mapHdrMode, "mapHdrMode", MapHdrMode.Experiment);
+        Scribe_Values.Look(ref mapDepthEnabled, "mapDepthEnabled", true);
         Scribe_Values.Look(ref layerMask, "bloomLayerMask", 0);
         Scribe_Values.Look(ref threshold, "bloomThreshold", .8f);
         Scribe_Values.Look(ref intensity, "bloomIntensity", .6f);
@@ -73,6 +76,7 @@ public sealed partial class BloomSettings : ModSettings
     public string Describe()
         => "manual=" + enabled
             + "; mapHdr=" + mapHdrMode
+            + "; mapDepth=" + mapDepthEnabled
             + "; layerMask=0x" + layerMask.ToString("X8")
             + "; controlled=0x" + controlledLayers.ToString("X8")
             + "; active=0x" + activeLayers.ToString("X8")

@@ -42,3 +42,14 @@ skip this regression.
 The installed game's map pass also records native shade and two HDR light runs
 on either side of a scene grab. Readback checks the grabbed image and final map
 pixels, with HDR disabled as a native control.
+
+With both assembly paths supplied, append `--map-only` for focused Vulkan checks
+of map depth, color grabs and HDR. Optional `--depth-catalog <Data/RimUnity>`
+also validates sampled depth bindings and compiles converted GLSL from a read-only
+export directory. The map fixture uses indexed synthetic geometry on the installed
+MapMainPass. It checks reverse Z, cutout coverage, clear-pixel fallback, earlier
+queues, repeated readers across a grab, later depth writes and three submission slots.
+The shared-image regression submits three different depth patterns before waiting
+on fences, disables and restores the setting, and checks all pixels in each slot.
+It also checks that short idle intervals reuse the allocation and that 180 idle
+map frames request deferred disposal before the next effect recreates the image.

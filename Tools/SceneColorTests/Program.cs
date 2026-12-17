@@ -16,6 +16,8 @@ internal static partial class Program
     [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern bool SetDllDirectory(string path);
     private static string root, shaders, scratch, runtimeAssembly, harmonyPath;
     private static int checks;
+    private static bool mapOnly;
+    private static string depthCatalog;
     private static readonly Vector3 Display = new(.25f, .5f, .75f);
     private static int Main(string[] args)
     {
@@ -24,6 +26,9 @@ internal static partial class Program
         root = Path.GetFullPath(args[0]); shaders = Path.GetFullPath(args[1]); scratch = Path.GetFullPath(args[2]);
         runtimeAssembly = args.Length > 3 ? Path.GetFullPath(args[3]) : null;
         harmonyPath = args.Length > 4 ? Path.GetFullPath(args[4]) : null;
+        mapOnly = args.Contains("--map-only");
+        int depthArg = Array.IndexOf(args, "--depth-catalog");
+        if (depthArg >= 0) depthCatalog = Path.GetFullPath(args[depthArg + 1]);
         Directory.CreateDirectory(scratch);
         AssemblyLoadContext.Default.Resolving += (_, name) => {
             if (name.Name == "0Harmony" && harmonyPath != null) return AssemblyLoadContext.Default.LoadFromAssemblyPath(harmonyPath);
@@ -49,7 +54,32 @@ internal static partial class Program
             Title = "RimUnity color regression", HideWindow = true, ShowCrashDialog = false,
             InitialWindowSize = new Brutal.Numerics.int2(64, 64), EnableVideoDecode = false
         });
+        // Recent Waylith builds create the device only in the platform callback.
+        if (app.GraphicsDevice != null) return RunChecks(app);
+        int status = 1;
+        Action<EngineApplication> initialize = active =>
+        {
+            try { status = RunChecks(active); }
+            catch (Exception error) { Console.Error.WriteLine(error); }
+            finally { active.Quit(status); }
+        };
+        typeof(EngineApplication).GetMethod("RunPlatform", System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic).Invoke(app, new object[] { initialize });
+        return status;
+    }
+
+    private static int RunChecks(EngineApplication app)
+    {
+        using var pack = Waylith.Assets.AssetPack.TryOpen(Path.Combine(root, "Assets.zip"));
+        if (pack != null) ShaderSourceLoader.UseAssetPack(pack);
         using var runner = new GpuRunner(app);
+        if (mapOnly)
+        {
+            if (runtimeAssembly == null) throw new ArgumentException("--map-only requires runtime and Harmony paths.");
+            runner.CheckRuntimeTargets();
+            Console.WriteLine($"PASS {checks} Vulkan map checks");
+            return 0;
+        }
         runner.CheckTransferSequences();
         runner.CheckFrameSlots();
         runner.CheckMapColorChains();
@@ -115,10 +145,10 @@ internal static partial class Program
                 Enumerable.Range(0, inputs).ToArray(), pushConstantSize: 16);
             owned.Add(p); return p;
         }
-        private void Submit(Action<FrameContext> record)
+        private void Submit(Action<FrameContext> record, int slot = 0)
         {
-            context.Slot = 0;
-            var ctx = new FrameContext(context, context.FrameResources[0], command, anchorPass,
+            context.Slot = slot;
+            var ctx = new FrameContext(context, context.FrameResources[slot], command, anchorPass,
                 anchor.GetFramebuffer(anchorPass), anchor.Extent, VkSampleCountFlags._1Bit, anchor.ColorFormat, VkFormat.Undefined);
             command.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
             record(ctx); command.End();
@@ -152,10 +182,12 @@ internal static partial class Program
         {
             var target = Target(VkFormat.R16G16B16A16SFloat);
             var pass = new PostEffectPass("ColorTest.Native." + owned.Count,
-                Path.Combine(root, "Rendering/Shaders/PostFX/PostFxComposite.frag.glsl"), new[] { 0 }, uniformBinding: 1);
+                CompositePath, new[] { 0 }, uniformBinding: 1);
             owned.Add(pass); pass.SetInput(0, source); pass.SetUniforms(1f); pass.Output = target;
             Submit(ctx => pass.Record(in ctx, null)); return target;
         }
+        private static string CompositePath => File.Exists(Path.Combine(root, "Rendering/Shaders/PostFX/PostFxComposite.frag.glsl"))
+            ? Path.Combine(root, "Rendering/Shaders/PostFX/PostFxComposite.frag.glsl") : "PostFxComposite.frag.glsl";
         private static Vector3 Read(RenderTexture texture)
         {
             var bytes = GpuTextureService.ReadbackTexture2D(texture.Color, 8, 8, 8) ?? throw new Exception("GPU readback failed");

@@ -12,6 +12,7 @@ internal static partial class Program
             if (runtimeAssembly == null) { Console.WriteLine("SKIP actual runtime target test: no runtime assembly supplied."); return; }
             Assembly.LoadFrom(Path.Combine(root, "RimWorld.dll"));
             var runtime = Assembly.LoadFrom(runtimeAssembly);
+            if (depthCatalog != null) CheckDepthExports(runtime);
             ShaderSourceLoader.RegisterShaderSourceDirectory(Path.Combine(root, "Rendering", "Shaders"));
             runtime.GetType("RimUnity.RimUnityMod", true).GetProperty("ShaderDirectory", BindingFlags.Static | BindingFlags.NonPublic)
                 .SetValue(null, shaders);
@@ -19,6 +20,7 @@ internal static partial class Program
             var snapshotType = runtime.GetType("RimUnity.Rendering.HdrDrawFrame", true);
             const BindingFlags instance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
             using var fixture = new RuntimeGeometry(app, runtime, scratch);
+            if (mapOnly) { CheckExperimentMapSlices(runtime, fixture); return; }
             CheckMapHdrSetting(runtime, fixture);
             CheckExperimentBlendAdapt(runtime);
             CheckExperimentMapSlices(runtime, fixture);

@@ -55,6 +55,9 @@ internal sealed unsafe partial class HdrDrawTarget : IDisposable
 
     //只在颜色语义改变时做全屏转换，绘制仍逐项沿用宿主次序。
     internal void Record(in FrameContext ctx, NativeTarget scene, HdrDrawFrame snapshot, int queueMin = int.MinValue, int queueMax = int.MaxValue)
+        => RecordRange(in ctx, scene, snapshot, queueMin, queueMax, true);
+
+    internal void RecordRange(in FrameContext ctx, NativeTarget scene, HdrDrawFrame snapshot, int queueMin, int queueMax, bool finishColor)
     {
         using var spike = Diagnostics.ParticleSpikeCapture.Measure("HDR.Record");
         using var group = HdrDrawFrame.Shell(snapshot.Frame, MeshDrawFrame.RentList(), MeshDrawFrame.RentList());
@@ -73,6 +76,8 @@ internal sealed unsafe partial class HdrDrawTarget : IDisposable
             group.PersistentDraws.Add(draw);
         }
         if (group.PersistentDraws.Count > 0) Draw(in ctx, scene, group, groupMode);
+        //纯深度分段继续沿用当前颜色附件，下一段按材质需要转换。
+        if (!finishColor) return;
         Switch(in ctx, snapshot.Frame.FrameNumber, 1);
         Result = colors[ctx.SubmissionFrameIndex][1];
     }

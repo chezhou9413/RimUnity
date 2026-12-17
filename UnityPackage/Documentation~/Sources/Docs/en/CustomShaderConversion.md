@@ -24,7 +24,11 @@ Use explicit vertex/fragment programs for UV animation, masks, dissolves, vertex
 
 Relative includes, UnityCG, UnityShaderVariables, UnityUI and selected URP Core/SpaceTransforms interfaces are supported. The complete Unity render pipeline libraries are not.
 
-World materials can export supported multiple color passes. Unlit Surface support is limited to forms accepted by the converter. Custom multipass UI, Shader Graph, GrabPass, scene-depth soft particles and the complete lighting/shadow pipeline are unsupported. Other unsupported syntax, macros or layouts are reported with their locations during export.
+World materials can export supported multiple color passes. Unlit Surface support is limited to forms accepted by the converter. Custom multipass UI, Shader Graph and the complete lighting/shadow pipeline are unsupported. Other unsupported syntax, macros or layouts are reported with their locations during export.
+
+Supported world fragment shaders using `_CameraDepthTexture` can read map depth at queues 3000 and above. The runtime recognizes the protocol 1 ground helper and takes one snapshot on demand before queue 3000 in native, Legacy and Experiment modes. It includes earlier depth writes such as surviving Cutout pixels at queue 2900. Unwritten pixels, earlier queues, offscreen previews and preserved backgrounds use the Y=0 ground plane. The `MapDepth` render trace reports the format and submission slot or the fallback reason.
+
+Turn off “Use map depth for effects” in map rendering settings for ground-only sampling independent of HDR and Bloom. Each map pass reuses a single snapshot on the graphics queue and schedules deferred disposal after 180 idle map frames. If no draw intervenes, the next scene grab provides the queue boundary.
 
 UI vertices use screen coordinates and have no object model matrix. For world shaders, pass object- or camera-dependent results needed by the fragment stage through vertex varyings.
 

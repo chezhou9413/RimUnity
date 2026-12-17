@@ -66,7 +66,7 @@ internal static partial class Program
                 using var writeback = new HdrTransferPass("ColorTest.Writeback." + format);
                 using var inspect = new HdrTransferPass("ColorTest.Inspect." + format);
                 using var composite = new PostEffectPass("ColorTest.MapNative." + format,
-                    Path.Combine(root, "Rendering/Shaders/PostFX/PostFxComposite.frag.glsl"), new[] { 0 }, uniformBinding: 1);
+                    CompositePath, new[] { 0 }, uniformBinding: 1);
                 var nativeReference = Read(NativeComposite(host));
                 foreach (int groups in new[] { 1, 2, 8, 32 })
                 {

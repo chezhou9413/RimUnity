@@ -28,6 +28,10 @@ public sealed partial class BloomSettings
             Find.WindowStack.Add(new FloatMenu(options));
         }
         list.Label(ModeHelp(mapHdrMode));
+        string depthLabel = L("特效使用地图深度", "Use map depth for effects");
+        Widgets.CheckboxLabeled(list.GetRect(Height(depthLabel, list.ColumnWidth)), depthLabel, ref mapDepthEnabled);
+        list.Label(L("按需复制一张深度图，使特效在建筑交界处过渡。显存紧张时可关闭，改用地平面。闲置 180 个地图帧后回收。",
+            "Copies depth on demand for effects near buildings. Turn off to use the ground plane and save VRAM. The image retires after 180 idle map frames."));
         list.Gap(8);
         list.Label(L("Bloom 泛光", "Bloom"));
         list.Label(L("让明亮特效向周围扩散光晕。参数同时影响手动层和模组接管的层。", "Spread a glow around bright effects. Parameters affect both manual and mod-controlled layers."));

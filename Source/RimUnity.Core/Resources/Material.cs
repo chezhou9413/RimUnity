@@ -66,6 +66,9 @@ public sealed class Material : Object
     //宿主抓取名称包含队列，原始 Shader 仍使用作者的采样器名；两者绑定同一张动态纹理。
     private static void BindSceneGrab(Waylith.Rendering.Material material)
     {
+        foreach (var slot in material.Shader.MaterialLayout.TextureSlots)
+            if (slot.PropertyName == MapDepthProperty && slot.Kind != MaterialTextureKind.Sampler)
+                material.SetTexture(slot.PropertyId, MapDepth.Texture);
         if (material.Shader.SceneGrab is { } grab)
         {
             material.SetTexture(grab.TexturePropertyId, grab.Texture);
@@ -73,6 +76,22 @@ public sealed class Material : Object
                 if (slot.Kind != MaterialTextureKind.Sampler &&
                     (slot.PropertyName == grab.Name || grab.Name == $"RimUnity:{grab.Queue}:{slot.PropertyName}"))
                     material.SetTexture(slot.PropertyId, grab.Texture);
+        }
+    }
+    //稳定的材质资源身份。只在地图透明切片录制期间挂接当前提交槽的 GPU 图像。
+    internal const string MapDepthProperty = "_RimUnityMapDepth";
+    internal static volatile bool HasMapDepth;
+    internal static class MapDepth
+    {
+        internal static readonly Waylith.Rendering.Texture2D Texture = Create();
+        private static Waylith.Rendering.Texture2D Create()
+        {
+            var texture = Waylith.Rendering.Texture2D.CreateUnbacked(1, 1);
+            texture.Name = MapDepthProperty;
+            texture.filterMode = Waylith.Rendering.FilterMode.Point;
+            texture.wrapMode = Waylith.Rendering.TextureWrapMode.Clamp;
+            HasMapDepth = true;
+            return texture;
         }
     }
     public int renderQueue { get => engineMaterial.RenderQueue; set => engineMaterial.RenderQueue = value; }
